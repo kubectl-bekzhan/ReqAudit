@@ -36,6 +36,7 @@ packages = ["src/reqaudit"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["live: calls the real Anthropic API (costs money)"]
-addopts = "-m 'not live'"
+addopts = "-m 'not live' --import-mode=importlib"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["ignore:builtin type .* has no __module__ attribute:DeprecationWarning"]

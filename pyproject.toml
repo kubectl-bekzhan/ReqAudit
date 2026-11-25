@@ -35,6 +35,7 @@ packages = ["src/reqaudit"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 markers = ["live: calls the real Anthropic API (costs money)"]
 addopts = "-m 'not live' --import-mode=importlib"
 asyncio_mode = "auto"

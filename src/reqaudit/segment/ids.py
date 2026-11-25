@@ -1,4 +1,4 @@
-"""Explicit requirement identifiers at the start of a text (Ф-1, FR-1, НФТ-2, REQ-001, 1.2.3)."""
+"""Explicit requirement identifiers at the start of a text (FR-1, НФТ-2, ТР-10, REQ-001, 1.2.3)."""
 from __future__ import annotations
 
 import re

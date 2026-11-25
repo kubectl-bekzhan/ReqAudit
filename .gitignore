@@ -54,3 +54,8 @@ Thumbs.db
 .superpowers/
 reports/*.trace.jsonl
 .pytest_cache/
+
+# generated
+eval/mutants/
+reports/eval/
+reports/dev-run.*

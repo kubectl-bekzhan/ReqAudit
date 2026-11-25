@@ -46,3 +46,8 @@ async def test_batches_of_40(fake_llm_factory):
     llm = fake_llm_factory({"CriticOut": CriticOut(items=[])})
     await review(DOC, [_f(f"F-{i:03d}") for i in range(1, 90)], llm)
     assert len(llm.calls) == 3
+
+
+def test_critic_prompt_protects_contradiction_sides():
+    from reqaudit.llm import prompts
+    assert "разные стороны одного противоречия" in prompts.load("critic")

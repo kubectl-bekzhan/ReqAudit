@@ -63,3 +63,9 @@ def test_example_status_and_type_mismatch():
 def test_no_api_rules_without_api_section(tmp_path):
     _, fs = _run(tmp_path, "* Отчёт формируется раз в сутки и сохраняется в архив.")
     assert not any((f.rule_id or "").startswith("API-") for f in fs)
+
+
+def test_signoff_location_covers_header():
+    doc = load(EXAMPLE)
+    f = next(f for f in run_all(doc, _reqs(doc)) if f.rule_id == "PH-SIGNOFF")
+    assert "Подпись" in doc.text[f.location.char_start:f.location.char_end]

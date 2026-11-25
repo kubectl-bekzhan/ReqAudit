@@ -1,0 +1,149 @@
+# Gold defects of examples/requirements.md, annotated by the team for MEASUREMENT ONLY.
+# Never imported from src/ and never copied into prompts (anti-goal; enforced by tests/test_no_doc_knowledge.py).
+# anchor: verbatim fragment where the defect is visible; criteria: acceptable criteria (any of them counts as strict match).
+
+- id: G-01
+  anchor: "Февральский счётчик вырос на 4 000 ₸"
+  also: ["Месяц определяется по дате совершения покупки в Алматы"]
+  criteria: [set_consistent, correct]
+  severity: critical
+  note: "Критерий приёмки №2 противоречит Ф-2: месяц по дате совершения покупки (31 января), а счётчик растёт в феврале."
+- id: G-02
+  anchor: "следующее достижение вызывает push независимо от истории предыдущей настройки"
+  also: ["На карту приходится максимум один такой push за календарный месяц"]
+  criteria: [set_consistent, correct]
+  severity: critical
+  note: "Ф-4 противоречит Ф-3 (максимум один push за месяц)."
+- id: G-03
+  anchor: "узнать о достижении личного бюджета в момент покупки"
+  also: ["Сервис передаёт push на отправку в течение минуты после получения события"]
+  criteria: [set_consistent, correct, unambiguous]
+  severity: major
+  note: "Цель обещает уведомление в момент покупки, НФТ — в течение минуты после события процессинга."
+- id: G-04
+  anchor: "Месяц определяется по дате совершения покупки в Алматы"
+  criteria: [singular, unambiguous]
+  severity: major
+  note: "Ф-2 объединяет четыре правила; «в Алматы» — неявный часовой пояс."
+- id: G-05
+  anchor: "Возврат уменьшает расходы месяца исходной покупки"
+  criteria: [complete, set_complete]
+  severity: major
+  note: "Не описано: возврат в другом месяце, частичный возврат, возврат после отправленного push."
+- id: G-06
+  anchor: "Если она ниже нового порога"
+  criteria: [complete]
+  severity: major
+  note: "Не описано, что происходит, если накопленная сумма уже не ниже нового порога."
+- id: G-07
+  anchor: "Держатель активной карты KZT задаёт целый порог"
+  criteria: [complete, set_complete]
+  severity: minor
+  note: "Не описано поведение для неактивных и не-KZT карт, при блокировке карты."
+- id: G-08
+  anchor: "Сервис передаёт push на отправку в течение минуты после получения события"
+  criteria: [verifiable, unambiguous, complete]
+  severity: major
+  note: "Не задано, от какого момента и с какой долей событий измеряется минута; что при сбое отправки."
+- id: G-09
+  anchor: "Сервис передаёт push на отправку в течение минуты"
+  criteria: [set_complete]
+  severity: major
+  note: "НФТ ограничены одной задержкой: нет безопасности, доступности, нагрузки, мониторинга."
+- id: G-10
+  anchor: "сумму покупки в тиынах, признак отправки и порог в тенге"
+  criteria: [set_consistent, unambiguous, conforming]
+  severity: minor
+  note: "Разные единицы хранения суммы и порога без правила пересчёта."
+- id: G-11
+  anchor: "Повторная доставка одного события процессинга сохраняет исходный итог"
+  criteria: [unambiguous, verifiable]
+  severity: major
+  note: "Идемпотентность: не определены ключ дедупликации и «исходный итог»."
+- id: G-12
+  anchor: "заполняются тестировщиками"
+  criteria: [set_complete]
+  severity: major
+  note: "Раздел тестирования требований — заглушка."
+- id: G-13
+  anchor: "При изменении порога накопленная сумма сохраняется"
+  criteria: [traceable, set_validatable]
+  severity: major
+  note: "Для Ф-4 (и для возвратов, границ порога, лимита одного push) нет критериев приёмки."
+- id: G-14
+  anchor: "Документ (версия/дата) в источнике не заполнен"
+  criteria: [set_complete, conforming]
+  severity: minor
+  note: "Нет версии и даты; чек-лист ревью без отметок."
+- id: G-15
+  anchor: "Подразделение | ФИО ответственного | Подпись"
+  criteria: [set_complete]
+  severity: minor
+  note: "Блок согласующих пуст."
+- id: G-16
+  anchor: "Реализация задачи/проекта предусматривает схему отката решений"
+  criteria: [set_complete]
+  severity: major
+  note: "Схема отката или скрытия функционала не описана."
+- id: G-17
+  anchor: "REST type | GET"
+  criteria: [conforming, correct]
+  severity: major
+  note: "Сохранение настройки через GET нарушает семантику HTTP."
+- id: G-18
+  anchor: "Сохранение порога. Функциональные требования: чтение порога"
+  criteria: [set_consistent, set_complete, correct]
+  severity: major
+  note: "Описание смешивает сохранение и чтение; метода чтения настроек нет, хотя часть A на него ссылается."
+- id: G-19
+  anchor: '{"result":"ERROR","message":"Проверьте сумму"}'
+  also: ["При отклонении суммы вернуть прежнее состояние и результат ERROR"]
+  criteria: [set_consistent, correct]
+  severity: major
+  note: "Ошибка проверки возвращается с кодом 200, при этом для неверных параметров объявлен 400."
+- id: G-20
+  anchor: "Для чужой карты возвращается 404, как и для отсутствующей карты"
+  also: ["Ответ в случае, если на указанный ресурс доступ запрещен"]
+  criteria: [set_consistent, correct]
+  severity: major
+  note: "403 объявлен, но для чужой карты отдаётся 404; 404 не входит в список статусов."
+- id: G-21
+  anchor: "Если результат 200 или 201 — успешный"
+  criteria: [set_consistent, unambiguous]
+  severity: minor
+  note: "201 упомянут, но не описан; заголовок «200. Successful — Created» путает коды."
+- id: G-22
+  anchor: "Dev: `/alerts/saveLimit` . Prod: —"
+  criteria: [set_complete]
+  severity: major
+  note: "Нет адреса для промышленной среды."
+- id: G-23
+  anchor: "Swagger | —"
+  criteria: [set_complete]
+  severity: minor
+  note: "Нет ссылки на Swagger."
+- id: G-24
+  anchor: "`amount` | string"
+  criteria: [set_consistent]
+  severity: minor
+  note: "amount — integer в запросе и string в ответе."
+- id: G-25
+  anchor: "Тело не используется"
+  criteria: [set_consistent, appropriate]
+  severity: minor
+  note: "Объявлен Content-Type application/json при отсутствии тела."
+- id: G-26
+  anchor: "При отклонении суммы вернуть прежнее состояние и результат ERROR"
+  criteria: [unambiguous, set_consistent]
+  severity: major
+  note: "«Прежнее состояние» не определено (первое сохранение); расходится со статусом 400."
+- id: G-27
+  anchor: "По умолчанию уведомление выключено"
+  criteria: [set_consistent, complete]
+  severity: minor
+  note: "В API параметр enabled обязателен, значение по умолчанию не согласовано с Ф-1."
+- id: G-28
+  anchor: "Мобильное приложение → сервис настроек"
+  criteria: [set_consistent, set_comprehensible]
+  severity: minor
+  note: "Один компонент назван по-разному: сервис настроек / AlertsController, сервис push / сервис уведомлений."

@@ -1,6 +1,6 @@
 """Aggressive text normalization for quote matching, with a map back to original offsets.
 
-Whitespace is removed entirely: PDF extraction both drops and inserts spaces ("50 000₸и"), so spacing is not
+Whitespace is removed entirely: PDF extraction both drops and inserts spaces (e.g. "1 000$и"), so spacing is not
 evidence of anything. Markdown markup, table pipes and <br> are removed; quotes, dashes and ё are unified.
 """
 from __future__ import annotations

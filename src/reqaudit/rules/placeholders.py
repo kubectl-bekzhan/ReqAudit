@@ -25,7 +25,8 @@ def check(doc: Document, reqs: list[Requirement]) -> list[Finding]:
             out.append(block_finding("PH-EMPTY", f"{label} | {cells[1]}", b, reqs, match=f"{label}: {cells[1]}"))
         elif cells and all(not c for c in cells) and b.table_header:
             header = " | ".join(h.strip("*") for h in b.table_header)
-            out.append(block_finding("PH-SIGNOFF", header, b, reqs))
+            hdr_line_start = doc.text.rfind("\n", 0, doc.text.rfind("\n", 0, b.location.char_start - 1)) + 1
+            out.append(make("PH-SIGNOFF", header, span_location(doc, hdr_line_start, b.location.char_end), reqs))
 
     unchecked = [b for b in rows if _CHECKBOX.search(b.text)]
     if len(unchecked) >= 2:

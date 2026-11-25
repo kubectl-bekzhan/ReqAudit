@@ -102,3 +102,19 @@ async def test_structured_many_keeps_failures_in_place():
     fake.parse = flaky
     outs = await llm.structured_many("inspector", system="s", document="d", tasks=["a", "b", "c"], schema=Echo)
     assert [isinstance(o, LLMFailure) for o in outs] == [False, True, False]
+
+
+async def test_truncated_json_becomes_llm_failure():
+    llm, fake = _llm()
+
+    async def broken(**kw):
+        return Echo.model_validate_json('{"word": "unterminated')
+
+    fake.parse = broken
+    with pytest.raises(LLMFailure):
+        await llm.structured("set", system="s", document="d", task="t", schema=Echo)
+
+
+def test_large_output_stages_have_room():
+    assert PROFILES["final"]["set"].max_tokens >= 20000
+    assert PROFILES["dev"]["set"].max_tokens >= 20000

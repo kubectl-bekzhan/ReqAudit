@@ -1,0 +1,91 @@
+# Lexicon and message templates for deterministic rules. Generic only: nothing specific to any particular document.
+
+ambiguous:  # vague wording that cannot be verified (IEEE 830 4.3.2, ISO 29148 5.2.7 "unbounded or ambiguous terms")
+  - 'быстр(?:о|ый|ая|ое|ые|ого|ому|ым|ее|ейш\w*)'
+  - 'оперативн\w*'
+  - 'своевременн\w*'
+  - 'удобн\w*'
+  - 'интуитивн\w*'
+  - 'гибк\w*'
+  - 'надёжн\w*|надежн\w*'
+  - 'эффективн\w*'
+  - 'оптимальн\w*'
+  - 'достаточн\w*'
+  - 'приемлем\w*'
+  - 'современн\w*'
+  - 'качественн\w*'
+  - 'максимально|минимально'
+  - 'по возможности'
+  - 'при необходимости'
+  - 'в случае необходимости'
+  - 'как правило'
+  - 'как можно\s+\w+'
+  - 'около|примерно|приблизительно'
+  - 'и\s+т\.\s?д\.|и\s+т\.\s?п\.|и\s+др\.|и так далее|и прочее'
+  - 'и/или'
+  - 'некотор\w+'
+  - 'соответствующ\w+'
+
+placeholders:  # unfinished content left in a document
+  - 'заполня\w+\s+[\wёЁ]+'
+  - '\bTBD\b|\bTODO\b|\bXXX\b|\?\?\?'
+  - 'будет\s+определ\w+(?:\s+позже)?'
+  - 'уточня\w+\s+позже|требует\s+уточнения'
+  - 'не\s+заполнен\w*'
+
+empty_values: ['—', '–', '-', '', 'н/д', 'n/a', 'tbd']
+inclusive_markers: 'включительно|включая|не включая|исключительно|строго|не более|не менее'
+mutation_verbs: 'save|create|update|delete|remove|add|set|сохран\w*|созда\w*|измен\w*|удал\w*|обнов\w*|замен\w*|добав\w*'
+api_signs: 'REST type|Request URL|HTTP[- ]метод|Endpoint|Эндпоинт|Controller|\bCURL\b'
+
+templates:
+  AMB-WORD:
+    criterion: unambiguous
+    severity: minor
+    explanation: 'Формулировка «{match}» не задаёт измеримого критерия: разные читатели поймут её по-разному, и её нельзя проверить тестом.'
+    question: 'Какое измеримое значение или условие стоит за «{match}»?'
+  PH-EMPTY:
+    criterion: set_complete
+    severity: major
+    explanation: 'Раздел или поле не заполнено: «{match}». Документ передаётся в разработку с пробелом, который придётся закрывать по ходу работ.'
+    question: 'Кто и когда заполнит это место? Можно ли заполнить его до начала разработки?'
+  PH-CHECKBOX:
+    criterion: set_complete
+    severity: major
+    explanation: 'Чек-лист ревью не заполнен: {count} пунктов оставлены с вариантами «Да / Нет» без выбора. Ревью требований формально не проведено.'
+    question: 'Кто проводит ревью по этому чек-листу и когда отметки будут проставлены?'
+  PH-SIGNOFF:
+    criterion: set_complete
+    severity: minor
+    explanation: 'Таблица согласования пустая: нет ни подразделений, ни ответственных, ни подписей.'
+    question: 'Какие подразделения должны согласовать документ и кто ответственный от каждого?'
+  RNG-INCL:
+    criterion: unambiguous
+    severity: minor
+    explanation: 'Диапазон «{match}» не уточняет, входят ли границы. Значения на границах могут быть реализованы и протестированы по-разному.'
+    question: 'Границы диапазона «{match}» включаются в допустимые значения?'
+  API-GET-MUTATION:
+    criterion: conforming
+    severity: major
+    explanation: 'Метод {method} используется для операции, которая изменяет данные ({evidence}). По семантике HTTP (RFC 9110) GET должен быть безопасным и идемпотентным; изменяющие операции выполняются через POST/PUT/PATCH. Кроме того, параметры GET попадают в URL и журналы.'
+    question: 'Почему для изменяющей операции выбран {method}? Можно ли заменить его на POST или PUT с телом запроса?'
+  API-STATUS-MISMATCH:
+    criterion: set_consistent
+    severity: major
+    explanation: 'Код ответа {code} упомянут в описании, но для него нет отдельного описания ответа (структуры и условий). Список кодов и их описания расходятся.'
+    question: 'Возвращает ли метод код {code}? Если да, в каких условиях и с каким телом ответа?'
+  API-ERROR-UNDER-2XX:
+    criterion: set_consistent
+    severity: major
+    explanation: 'В разделе успешного ответа {code} приведён пример с признаком ошибки. Клиенту придётся анализировать тело ответа вместо кода статуса, а критерий «успех» становится двусмысленным.'
+    question: 'Ошибка проверки должна возвращаться с кодом 4xx или с кодом {code} и признаком ERROR в теле?'
+  API-TYPE-MISMATCH:
+    criterion: set_consistent
+    severity: minor
+    explanation: 'Параметр «{name}» описан с разными типами: {formats}. Клиент и сервер могут по-разному сериализовать значение.'
+    question: 'Какой тип у параметра «{name}» в запросе и в ответе?'
+  API-MISSING-PROD:
+    criterion: set_complete
+    severity: major
+    explanation: 'Для промышленной среды адрес не указан: «{match}». Без него нельзя настроить интеграцию и провести приёмку в продуктиве.'
+    question: 'Какой адрес метода в промышленной среде (Prod)?'

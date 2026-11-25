@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from reqaudit.llm.pricing import cost
 from reqaudit.models import Usage
@@ -28,14 +28,17 @@ class StageCfg:
     max_tokens: int = 16000
 
 
+# Non-streaming requests stay below the SDK's ~21k max_tokens limit for synchronous calls.
+BIG = 21000
+_BIG_STAGES = {"inspector", "set", "critic", "ocr"}
 PROFILES: dict[str, dict[str, StageCfg]] = {
-    "dev": {s: StageCfg(HAIKU, "medium") for s in STAGES},
+    "dev": {s: StageCfg(HAIKU, "medium", BIG if s in _BIG_STAGES else 16000) for s in STAGES},
     "final": {
         "classify": StageCfg(OPUS, "medium"),
-        "ocr": StageCfg(OPUS, "medium"),
-        "inspector": StageCfg(OPUS, "high"),
-        "set": StageCfg(OPUS, "high"),
-        "critic": StageCfg(OPUS, "high"),
+        "ocr": StageCfg(OPUS, "medium", BIG),
+        "inspector": StageCfg(OPUS, "high", BIG),
+        "set": StageCfg(OPUS, "high", BIG),
+        "critic": StageCfg(OPUS, "high", BIG),
         "judge": StageCfg(HAIKU, "low"),
     },
 }
@@ -139,6 +142,8 @@ class LLM:
                     r = await self.client.beta.messages.create(**kwargs)
             except anthropic.APIError as e:
                 raise LLMFailure(stage, f"ошибка API: {type(e).__name__}") from e
+            except ValidationError as e:  # truncated or malformed structured output
+                raise LLMFailure(stage, "ответ модели обрезан или не соответствует схеме") from e
             latency_ms = int((time.monotonic() - t0) * 1000)
         self._record(stage, cfg, r, latency_ms, system + task_key)
         if r.stop_reason in ("refusal", "max_tokens"):

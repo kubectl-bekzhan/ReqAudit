@@ -1,6 +1,4 @@
-"""Segment: Document -> list[Requirement]. Stub until Task 4/5."""
-from reqaudit.models import Document, Requirement
+"""Segment: Document -> list[Requirement] (structure by code, labels by LLM)."""
+from reqaudit.segment.classify import segment
 
-
-async def segment(doc: Document, llm) -> list[Requirement]:
-    return []
+__all__ = ["segment"]

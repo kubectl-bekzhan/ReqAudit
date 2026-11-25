@@ -1,49 +1,131 @@
-"""Pipeline orchestration: Ingest -> Segment -> Rules -> (Inspector || Set Analyzer) x runs -> Verify -> Critic -> Verdict."""
+"""Pipeline: Ingest -> Segment -> Rules -> (Inspector || Set Analyzer) x runs -> Ground -> Consensus -> Dedup -> Critic -> Verdict.
+
+Any LLM failure or budget stop degrades to a partial report (rules always run); input problems give a diagnostic report.
+"""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
 
-from reqaudit import ingest, rules, segment
+from reqaudit import ingest, rules
+from reqaudit.ingest.ocr import ocr_pdf
+from reqaudit.ingest.text import build_document
 from reqaudit.llm import critic, inspector, set_analyzer
-from reqaudit.llm.client import LLM
-from reqaudit.models import AuditResult, IngestError, RunMeta
+from reqaudit.llm.client import LLM, BudgetExceeded, LLMFailure
+from reqaudit.models import (AuditResult, CriterionVerdict, Diagnostic, DiagnosticCode, Document, Finding,
+                             IngestError, ReqType, Requirement, RunMeta)
 from reqaudit.report import verdict
+from reqaudit.segment import segment
+from reqaudit.segment.structure import candidates
 from reqaudit.verify import consensus, dedup, grounding
 from reqaudit.version import agent_version
 
+SET_PASS_RU = {"consistency": "согласованность", "completeness": "полнота", "traceability": "трассируемость",
+               "checklist": "чек-лист"}
+SOFT_ERRORS = (LLMFailure, BudgetExceeded)
+
+
+def _reason(stage: str, e: Exception) -> str:
+    return f"{stage}: {e}"
+
+
+async def _load(path: Path, llm, ocr: bool) -> Document:
+    try:
+        return ingest.load(path)
+    except IngestError as e:
+        if not (ocr and e.diagnostic.code == DiagnosticCode.NO_TEXT):
+            raise
+    data = path.read_bytes()
+    text = await ocr_pdf(llm, data)
+    return build_document(path, data, text, "pdf", ocr_used=True,
+                          warnings=["Текст получен распознаванием скана: возможны неточности цитат."])
+
+
+def _fallback_requirements(doc: Document) -> list[Requirement]:
+    return [Requirement(rid=f"R-{i:02d}", doc_id=c.doc_id, type=ReqType.OTHER, quote=c.text, summary=c.text[:120],
+                        block_ids=c.block_ids, location=c.location) for i, c in enumerate(candidates(doc), 1)]
+
+
+async def _one_run(doc: Document, reqs: list[Requirement], llm, partial: list[str]):
+    ins, st = await asyncio.gather(inspector.inspect(doc, reqs, llm), set_analyzer.analyze(doc, reqs, llm),
+                                   return_exceptions=True)
+    verdicts: list[CriterionVerdict] = []
+    found: list[Finding] = []
+    if isinstance(ins, SOFT_ERRORS):
+        partial.append(_reason("инспектор", ins))
+    elif isinstance(ins, BaseException):
+        raise ins
+    else:
+        verdicts, found, failed = ins
+        if failed:
+            partial.append(f"инспектор не проверил: {', '.join(failed)}")
+    if isinstance(st, SOFT_ERRORS):
+        partial.append(_reason("анализ набора", st))
+        st = set_analyzer.SetAnalysis()
+    elif isinstance(st, BaseException):
+        raise st
+    elif st.failures:
+        partial.append("анализ набора: не выполнены проходы " + ", ".join(SET_PASS_RU.get(f, f) for f in st.failures))
+    kept, dropped = grounding.ground(doc, found + st.findings)
+    return verdicts, st, kept, dropped
+
 
 async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost: float | None,
-              trace_path: Path | None = None) -> AuditResult:
-    llm = LLM(profile, max_cost=max_cost)
+              trace_path: Path | None = None, llm=None) -> AuditResult:
+    llm = llm or LLM(profile, max_cost=max_cost)
     llm.trace_path = trace_path
+    input_path = Path(input_path)
     meta = RunMeta(doc_name=input_path.name, sha256=None, started_at=datetime.now(timezone.utc),
                    agent_version=agent_version(), profile=profile, runs=runs, models=llm.models())
-    try:
-        doc = ingest.load(input_path, ocr=None)
-    except IngestError as e:
-        meta.finished_at = datetime.now(timezone.utc)
-        return AuditResult(meta=meta, diagnostic=e.diagnostic)
 
-    meta.sha256, meta.doc_name, meta.ocr_used = doc.source_sha256, Path(doc.source_path).name, doc.ocr_used
-    reqs = await segment.segment(doc, llm)
+    def finish(**kw) -> AuditResult:
+        meta.finished_at, meta.usage, meta.models = datetime.now(timezone.utc), list(llm.usage), llm.models()
+        return AuditResult(meta=meta, **kw)
+
+    partial: list[str] = []
+    try:
+        doc = await _load(input_path, llm, ocr)
+    except IngestError as e:
+        return finish(diagnostic=e.diagnostic)
+    except SOFT_ERRORS as e:
+        return finish(diagnostic=Diagnostic(code=DiagnosticCode.NO_TEXT,
+                                            message=f"Распознавание скана не удалось ({e}).",
+                                            hint="Повторите позже или передайте документ с текстовым слоем."))
+    meta.sha256, meta.ocr_used = doc.source_sha256, doc.ocr_used
+
+    try:
+        reqs = await segment(doc, llm)
+    except SOFT_ERRORS as e:
+        partial.append(_reason("нарезка", e))
+        reqs = _fallback_requirements(doc)
     rule_findings = rules.run_all(doc, reqs)
 
-    runs_findings, verdicts, set_result = [], [], set_analyzer.SetAnalysis()
-    for _ in range(runs):
-        v, found = await inspector.inspect(doc, reqs, llm)
-        s = await set_analyzer.analyze(doc, reqs, llm)
-        kept, _dropped = grounding.ground(doc, found + s.findings)
-        runs_findings.append(kept)
-        verdicts, set_result = verdicts or v, set_result if set_result.findings else s
+    results = [await _one_run(doc, reqs, llm, partial)]  # first run alone: it writes the prompt caches
+    if runs > 1:
+        results += await asyncio.gather(*(_one_run(doc, reqs, llm, partial) for _ in range(runs - 1)))
 
-    llm_findings, unstable = consensus.annotate(runs_findings)
-    merged = dedup.merge(rule_findings + llm_findings)
-    findings, dropped = await critic.review(doc, merged, llm)
-    dropped = unstable + dropped
+    verdicts = next((v for v, *_ in results if v), [])
+    set_result = next((s for _, s, *_ in results if s.checklist or s.traceability or s.findings),
+                      set_analyzer.SetAnalysis())
+    seen: set[str] = set()
+    ground_dropped = []
+    for *_, dropped in results:
+        for f in dropped:
+            if f.quote not in seen:
+                seen.add(f.quote)
+                ground_dropped.append(f)
+
+    llm_kept, unstable = consensus.annotate([kept for _, _, kept, _ in results])
+    merged = dedup.merge(rule_findings + llm_kept)
+    try:
+        findings, critic_dropped = await critic.review(doc, merged, llm)
+    except SOFT_ERRORS as e:
+        partial.append(_reason("критик", e))
+        findings, critic_dropped = merged, []
     readiness, top = verdict.decide(findings)
-
-    meta.finished_at, meta.usage, meta.models = datetime.now(timezone.utc), llm.usage, llm.models()
-    return AuditResult(meta=meta, requirements=reqs, verdicts=verdicts, findings=findings, dropped=dropped,
-                       checklist=set_result.checklist, traceability=set_result.traceability,
-                       proposed_ac=set_result.proposed_ac, readiness=readiness, top_fixes=top)
+    meta.partial_reason = "; ".join(dict.fromkeys(partial)) or None
+    return finish(requirements=reqs, verdicts=verdicts, findings=findings,
+                  dropped=ground_dropped + unstable + critic_dropped, checklist=set_result.checklist,
+                  traceability=set_result.traceability, proposed_ac=set_result.proposed_ac,
+                  readiness=readiness, top_fixes=top)

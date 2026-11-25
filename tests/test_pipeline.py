@@ -1,0 +1,95 @@
+import re
+from pathlib import Path
+from types import SimpleNamespace
+
+from reqaudit import pipeline
+from reqaudit.llm.client import LLM, LLMFailure
+from reqaudit.llm.schemas import (ChecklistOut, ClassifyItem, ClassifyOut, CriticOut, FindingOut, InspectOut,
+                                  ReqReview, SetFindingOut, SetFindingsOut, TraceOut, VerdictOut)
+from reqaudit.models import Criterion, ReadinessVerdict, ReqType, Severity, VerdictStatus
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLE = ROOT / "examples" / "requirements.md"
+SCAN = ROOT / "tests" / "fixtures" / "scan.pdf"
+REAL_QUOTE = "Сервис передаёт push на отправку в течение минуты"
+
+
+def _classify(task, stage):
+    return ClassifyOut(items=[ClassifyItem(idx=int(i), kind="requirement", type=ReqType.FUNCTIONAL, summary="суть")
+                              for i in re.findall(r"^\[(\d+)\]", task, flags=re.M)])
+
+
+def _inspect(task, stage):
+    return InspectOut(items=[ReqReview(rid=rid, verdicts=[VerdictOut(criterion=Criterion.VERIFIABLE,
+                                                                     status=VerdictStatus.VIOLATION)],
+                                       findings=[FindingOut(criterion=Criterion.VERIFIABLE, severity=Severity.MAJOR,
+                                                            quote=REAL_QUOTE, explanation="e", question="q",
+                                                            suggestion=None)])
+                             for rid in re.findall(r"^\[(R-\d+)\]", task, flags=re.M)])
+
+
+SET = SetFindingsOut(findings=[SetFindingOut(criterion=Criterion.SET_CONSISTENT, severity=Severity.CRITICAL,
+                                             quote="Февральский счётчик вырос на 4 000 ₸", explanation="e",
+                                             question="q", suggestion=None, rids=[], quote_b=None)])
+FULL = {"ClassifyOut": _classify, "InspectOut": _inspect, "SetFindingsOut": SET,
+        "TraceOut": TraceOut(rows=[], findings=[], proposed_ac=[]), "ChecklistOut": ChecklistOut(items=[]),
+        "CriticOut": CriticOut(items=[])}
+
+
+async def _run(llm, **kw):
+    args = dict(profile="dev", runs=1, ocr=True, max_cost=None)
+    args.update(kw)
+    return await pipeline.run(EXAMPLE if "path" not in kw else args.pop("path"), llm=llm, **args)
+
+
+async def test_full_run(fake_llm_factory):
+    r = await _run(fake_llm_factory(FULL))
+    assert r.requirements and r.findings and r.readiness == ReadinessVerdict.NOT_READY
+    assert r.meta.partial_reason is None
+    assert any(f.rule_id for f in r.findings)
+    assert all(f.location for f in r.findings)
+
+
+async def test_set_failure_gives_partial_report(fake_llm_factory):
+    resp = dict(FULL)
+    for k in ("SetFindingsOut", "TraceOut", "ChecklistOut"):
+        resp[k] = lambda t, s: LLMFailure("set", "boom")
+    r = await _run(fake_llm_factory(resp))
+    assert r.meta.partial_reason and "набор" in r.meta.partial_reason
+    assert any(f.rule_id for f in r.findings)
+
+
+async def test_budget_zero_keeps_rules_only():
+    class Msgs:
+        async def parse(self, output_format, **kw):
+            task = kw["messages"][0]["content"][1]["text"]
+            parsed = FULL[output_format.__name__]
+            parsed = parsed(task, "x") if callable(parsed) else parsed
+            usage = SimpleNamespace(input_tokens=10, output_tokens=10, cache_read_input_tokens=0,
+                                    cache_creation_input_tokens=0)
+            return SimpleNamespace(stop_reason="end_turn", usage=usage, parsed_output=parsed)
+
+    llm = LLM("dev", max_cost=0.0, client=SimpleNamespace(beta=SimpleNamespace(messages=Msgs())))
+    r = await _run(llm, max_cost=0.0)
+    assert r.meta.partial_reason and "лимит" in r.meta.partial_reason
+    assert r.findings and all(f.rule_id for f in r.findings)
+
+
+async def test_three_runs_call_inspector_three_times(fake_llm_factory):
+    llm = fake_llm_factory(FULL)
+    r = await _run(llm, runs=3)
+    groups = sum(1 for c in llm.calls if c["stage"] == "inspector") // 3
+    assert groups >= 1 and sum(1 for c in llm.calls if c["stage"] == "inspector") == 3 * groups
+    assert r.meta.runs == 3
+
+
+async def test_scan_goes_through_ocr(fake_llm_factory):
+    resp = dict(FULL)
+    resp["text"] = lambda content, stage: EXAMPLE.read_text(encoding="utf-8")
+    r = await _run(fake_llm_factory(resp), path=SCAN)
+    assert r.meta.ocr_used and r.requirements and r.diagnostic is None
+
+
+async def test_scan_without_ocr_is_diagnostic(fake_llm_factory):
+    r = await _run(fake_llm_factory(FULL), path=SCAN, ocr=False)
+    assert r.diagnostic and r.diagnostic.code == "no_text"

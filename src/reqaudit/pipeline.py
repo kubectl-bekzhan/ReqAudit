@@ -27,7 +27,8 @@ SOFT_ERRORS = (LLMFailure, BudgetExceeded)
 
 
 def _reason(stage: str, e: Exception) -> str:
-    return f"{stage}: {e}"
+    detail = e.reason if isinstance(e, LLMFailure) else str(e)
+    return f"{stage}: {detail}"
 
 
 async def _load(path: Path, llm, ocr: bool) -> Document:
@@ -123,8 +124,8 @@ async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost:
     except SOFT_ERRORS as e:
         partial.append(_reason("критик", e))
         findings, critic_dropped = merged, []
-    readiness, top = verdict.decide(findings)
     meta.partial_reason = "; ".join(dict.fromkeys(partial)) or None
+    readiness, top = verdict.decide(findings, partial=bool(partial))
     return finish(requirements=reqs, verdicts=verdicts, findings=findings,
                   dropped=ground_dropped + unstable + critic_dropped, checklist=set_result.checklist,
                   traceability=set_result.traceability, proposed_ac=set_result.proposed_ac,

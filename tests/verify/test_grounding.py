@@ -62,3 +62,21 @@ def test_ground_splits_real_and_fabricated():
 def test_ground_rejects_too_short_quote():
     _, dropped = ground(EXAMPLE, [_f("push")])
     assert dropped[0].dropped_reason == "слишком короткая цитата"
+
+
+def test_meaning_changed_quotes_are_rejected():
+    for fake in ("По умолчанию уведомление включено.", "Переводы и снятие наличных включаются.",
+                 "задаёт целый порог от 2 000 до 1 000 000 ₸ включительно"):
+        assert locate(EXAMPLE, fake) is None, fake
+
+
+def test_fuzzy_match_replaces_quote_with_document_text():
+    kept, _ = ground(EXAMPLE, [_f("Сервис передаёт push на отправку в течении минуты после получения события")])
+    assert kept and "в течение минуты" in kept[0].quote
+
+
+def test_related_quote_is_grounded():
+    f = _f("Февральский счётчик вырос на 4 000 ₸").model_copy(
+        update={"related_quote": "Месяц определяется по дате совершения покупки в Алматы"})
+    kept, _ = ground(EXAMPLE, [f])
+    assert kept[0].related_location is not None

@@ -69,3 +69,13 @@ def test_signoff_location_covers_header():
     doc = load(EXAMPLE)
     f = next(f for f in run_all(doc, _reqs(doc)) if f.rule_id == "PH-SIGNOFF")
     assert "Подпись" in doc.text[f.location.char_start:f.location.char_end]
+
+
+def test_placeholder_rule_ignores_ordinary_verbs(tmp_path):
+    _, fs = _run(tmp_path, "* Клиент заполняет форму заявки и отправляет её.\n* Поле заполняется автоматически системой.")
+    assert not any(f.rule_id == "PH-EMPTY" for f in fs)
+
+
+def test_vague_word_next_to_number_is_not_flagged(tmp_path):
+    _, fs = _run(tmp_path, "* Файл формируется за 5 секунд или быстрее после нажатия кнопки.")
+    assert not any(f.rule_id == "AMB-WORD" for f in fs)

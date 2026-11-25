@@ -135,6 +135,8 @@ class Finding(BaseModel):
     sources: list[Source]
     rule_id: str | None = None
     location: Location | None = None
+    related_quote: str | None = None  # the other side of a contradiction
+    related_location: Location | None = None
     confidence: float = 1.0
     dropped_reason: str | None = None
 
@@ -201,6 +203,7 @@ class ReadinessVerdict(StrEnum):
     READY = "ready"
     READY_WITH_REMARKS = "ready_with_remarks"
     NOT_READY = "not_ready"
+    INCOMPLETE = "incomplete"  # some LLM stages failed and nothing critical was found: no verdict
 
 
 class AuditResult(BaseModel):

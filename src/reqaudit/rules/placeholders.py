@@ -15,6 +15,10 @@ def check(doc: Document, reqs: list[Requirement]) -> list[Finding]:
     for p in lx["placeholders"]:
         for m in re.finditer(p, doc.text, flags=re.IGNORECASE):
             out.append(make("PH-EMPTY", m.group(0), span_location(doc, m.start(), m.end()), reqs))
+    standalone = [re.compile(p, re.IGNORECASE) for p in lx["standalone_placeholders"]]
+    for b in doc.blocks:
+        if b.kind in (BlockKind.PARAGRAPH, BlockKind.LIST_ITEM) and any(rx.match(b.text) for rx in standalone):
+            out.append(block_finding("PH-EMPTY", b.text.strip(" ."), b, reqs))
 
     empty = {v.lower() for v in lx["empty_values"]}
     rows = [b for b in doc.blocks if b.kind == BlockKind.TABLE_ROW]

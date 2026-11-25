@@ -35,6 +35,8 @@ async def review(doc: Document, findings: list[Finding], llm) -> tuple[list[Find
         d = decisions.get(f.fid) if any(s != Source.RULE for s in f.sources) else None
         if d is None or d.action == "keep":
             kept.append(f)
+        elif d.action == "drop" and Source.RULE in f.sources:
+            kept.append(f)  # deterministic rule evidence is a fact; the critic may only recalibrate it
         elif d.action == "drop":
             dropped.append(f.model_copy(update={"dropped_reason": f"критик: {d.reason}"}))
         else:

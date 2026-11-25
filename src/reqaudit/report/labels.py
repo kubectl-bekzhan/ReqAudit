@@ -25,6 +25,7 @@ READINESS = {
     ReadinessVerdict.NOT_READY: "Не готов к разработке",
     ReadinessVerdict.READY_WITH_REMARKS: "Готов к разработке с замечаниями",
     ReadinessVerdict.READY: "Готов к разработке",
+    ReadinessVerdict.INCOMPLETE: "Проверка неполная — вердикт не определён",
 }
 SOURCE = {Source.RULE: "правило", Source.INSPECTOR: "LLM-инспектор", Source.SET_ANALYZER: "LLM-анализ набора"}
 STATUS_MARK = {VerdictStatus.OK: "✓", VerdictStatus.VIOLATION: "✗", VerdictStatus.NA: "—"}

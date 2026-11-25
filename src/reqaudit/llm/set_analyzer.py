@@ -41,9 +41,7 @@ def _to_findings(items: list[SetFindingOut], known: set[str]) -> list[Finding]:
         rids = [r for r in f.rids if r in known]
         base = dict(rids=rids, criterion=f.criterion, severity=f.severity, explanation=f.explanation,
                     question=f.question, suggestion=f.suggestion, sources=[Source.SET_ANALYZER])
-        out.append(Finding(quote=f.quote, **base))
-        if f.quote_b:
-            out.append(Finding(quote=f.quote_b, **base))
+        out.append(Finding(quote=f.quote, related_quote=f.quote_b or None, **base))
     return out
 
 

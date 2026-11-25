@@ -58,3 +58,9 @@ def test_alternative_anchor_counts():
 def test_table_row_anchor_expands_to_row():
     res = match([_f("Покупка 31 января в 23:58 на 4 000 ₸", Criterion.CORRECT)], GOLD, DOC)
     assert res.recall_place == 1.0
+
+
+def test_related_side_of_contradiction_counts():
+    f = _f("По умолчанию уведомление выключено", Criterion.SET_CONSISTENT).model_copy(
+        update={"related_quote": ANCHOR, "related_location": locate(DOC, ANCHOR)})
+    assert match([f], GOLD, DOC).recall_strict == 1.0

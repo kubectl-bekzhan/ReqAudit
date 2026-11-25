@@ -31,6 +31,9 @@ def main(
     max_cost: Annotated[Optional[float], typer.Option(help="Лимит стоимости прогона, $")] = None,
 ) -> None:
     load_dotenv()
+    if not os.getenv("ANTHROPIC_API_KEY"):
+        typer.echo("Внимание: ключ ANTHROPIC_API_KEY не найден (см. .env.example). Отчёт будет неполным: "
+                   "только детерминированные проверки без LLM.", err=False)
     profile = profile or os.getenv("REQAUDIT_PROFILE", "dev")
     chosen = render.resolve_format(output_path, fmt, INPUT_FORMAT.get(input_path.suffix.lower(), "md"))
     trace = output_path.with_suffix(".trace.jsonl")
@@ -40,7 +43,7 @@ def main(
     try:
         result = asyncio.run(pipeline.run(input_path, profile=profile, runs=runs, ocr=not no_ocr,
                                           max_cost=max_cost, trace_path=trace))
-        code = 2 if result.diagnostic else 0
+        code = 2 if result.diagnostic else (3 if result.meta.partial_reason else 0)
     except Exception as e:  # last resort: still leave a report behind
         traceback.print_exc()
         now = datetime.now(timezone.utc)

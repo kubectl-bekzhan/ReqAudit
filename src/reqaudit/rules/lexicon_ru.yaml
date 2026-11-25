@@ -27,12 +27,13 @@ ambiguous:  # vague wording that cannot be verified (IEEE 830 4.3.2, ISO 29148 5
   - 'соответствующ\w+'
 
 placeholders:  # unfinished content left in a document
-  - 'заполня\w+\s+[\wёЁ]+'
   - '\bTBD\b|\bTODO\b|\bXXX\b|\?\?\?'
   - 'будет\s+определ\w+(?:\s+позже)?'
   - 'уточня\w+\s+позже|требует\s+уточнения'
   - 'не\s+заполнен\w*'
 
+standalone_placeholders:  # only when this phrase is the whole paragraph or table cell
+  - '^\s*заполня\w+\s+[\wёЁ]+\.?\s*$'
 empty_values: ['—', '–', '-', '', 'н/д', 'n/a', 'tbd']
 inclusive_markers: 'включительно|включая|не включая|исключительно|строго|не более|не менее'
 mutation_verbs: 'save|create|update|delete|remove|add|set|сохран\w*|созда\w*|измен\w*|удал\w*|обнов\w*|замен\w*|добав\w*'

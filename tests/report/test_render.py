@@ -7,10 +7,11 @@ from reqaudit.models import (AuditResult, ChecklistItem, Criterion, CriterionVer
 from reqaudit.report.render import render_markdown, resolve_format, write
 from reqaudit.report.verdict import decide
 
-HEADERS = ["## 1. Паспорт прогона", "## 2. Нарезка требований", "## 3. Проверка каждого требования",
+HEADERS = ["## Кратко", "## 1. Паспорт прогона", "## 2. Нарезка требований", "## 3. Проверка каждого требования",
            "## 4. Проверка набора требований", "## 5. Чек-лист ревью", "## 6. Сводка",
-           "## 7. Уточняющие вопросы автору", "## 8. Итог", "## Приложение А. Методика",
-           "## Приложение Б. Отброшенные находки"]
+           "## 7. Уточняющие вопросы автору", "## 8. Итог", "## Приложение А. Незначительные замечания",
+           "## Приложение Б. Методика", "## Приложение В. Отброшенные находки",
+           "## Приложение Г. Технические данные прогона"]
 
 
 def _loc(a, b, line=3, page=None):
@@ -57,7 +58,8 @@ def test_decide_verdicts_and_top_fixes():
     r = _result()
     v, top = decide(r.findings)
     assert v == ReadinessVerdict.NOT_READY
-    assert top[0].startswith("F-001:") and top[1] == "F-002: Новая формулировка" and len(top) == 3
+    assert top[0].startswith("F-001") and len(top) == 3
+    assert "объяснение F-002" in top[1] and "Новая формулировка" in top[1]  # names the problem, then the fix
     assert decide([f for f in r.findings if f.severity != Severity.CRITICAL])[0] == ReadinessVerdict.READY_WITH_REMARKS
     assert decide([r.findings[2]])[0] == ReadinessVerdict.READY
 
@@ -69,10 +71,57 @@ def test_markdown_has_all_sections_in_order_and_quotes():
     assert "Не готов к разработке" in md
     for f in _result().findings:
         assert f.quote in md
-    assert "| ID в отчёте | ID в документе | Раздел | Краткая формулировка |" in md
-    assert "### 4.4 Предлагаемые критерии приёмки" in md
+    assert "| ID в отчёте | ID в документе | Раздел | Краткая формулировка | Цитата из документа |" in md
+    row = next(line for line in md.splitlines() if line.startswith("| R-02 |"))
+    assert "Месяц определяется по дате покупки" in row  # unnumbered requirement keeps its verbatim quote
+    assert "### 4.3 Предлагаемые критерии приёмки" in md
     assert "цитата не найдена в документе" in md
-    assert "Asia/Almaty" in md or "(Алматы)" in md
+    assert "Asia/Almaty" in md
+
+
+def _section(md: str, start: str, end: str) -> str:
+    return md[md.index(start):md.index(end)]
+
+
+def test_passport_is_short_and_tech_data_in_appendix():
+    md = render_markdown(_result())
+    passport = _section(md, "## 1. Паспорт прогона", "## 2. Нарезка требований")
+    assert passport.count("\n|") <= 7  # header + separator + 4-5 rows
+    for must in ("requirements.md", "claude-opus-5-5", "v1.0"):
+        assert must in passport
+    assert "SHA-256" not in passport and "Токены" not in passport
+    tech = md[md.index("## Приложение Г. Технические данные прогона"):]
+    assert "SHA-256" in tech and "Стоимость" in tech
+
+
+def test_minor_findings_only_in_appendix_and_questions_only_important():
+    md = render_markdown(_result())
+    body = _section(md, "## 3. Проверка каждого требования", "## 5. Чек-лист ревью")
+    assert "**F-003 ·" not in body  # minor: no full card in the body
+    appendix = _section(md, "## Приложение А. Незначительные замечания", "## Приложение Б. Методика")
+    assert "F-003" in appendix and "Переводы и снятие наличных исключаются" in appendix
+    questions = _section(md, "## 7. Уточняющие вопросы автору", "## 8. Итог")
+    assert "вопрос F-002?" in questions and "вопрос F-003?" not in questions
+
+
+def test_brief_block_has_verdict_and_top_defects():
+    md = render_markdown(_result())
+    brief = _section(md, "## Кратко", "## 1. Паспорт прогона")
+    assert "Не готов к разработке" in brief and "F-001" in brief
+    assert len(brief.splitlines()) <= 14
+
+
+def test_major_findings_are_table_rows_critical_are_cards():
+    md = render_markdown(_result())
+    assert "**F-001 ·" in md          # critical: full card
+    assert "**F-002 ·" not in md      # major: no card
+    row = next(line for line in md.splitlines() if line.startswith("| F-002 |"))
+    assert "Новая формулировка" in row and "объяснение F-002" in row
+
+
+def test_compact_criteria_matrix():
+    md = render_markdown(_result())
+    assert "| ID | Нб | Ум | Од | Пл | Ед | Вп | Пр | Кр | Ст | Тр |" in md
 
 
 def test_diagnostic_report():
@@ -107,3 +156,25 @@ def test_html_output(tmp_path):
     assert tmp_path / "r.html" in paths and "<table>" in html
     for h in HEADERS:
         assert h.removeprefix("## ") in html
+
+
+def test_matrix_reconciled_with_findings():
+    r = _result(verdicts=[CriterionVerdict(rid="R-01", criterion=Criterion.SINGULAR, status=VerdictStatus.VIOLATION),
+                          CriterionVerdict(rid="R-01", criterion=Criterion.UNAMBIGUOUS, status=VerdictStatus.OK)])
+    md = render_markdown(r)
+    row = next(line for line in md.splitlines() if line.startswith("| R-01 |") and "✗" in line or line.startswith("| R-01 | ") and "?" in line)
+    cells = [c.strip() for c in row.strip("|").split("|")][1:]
+    order = ["necessary", "appropriate", "unambiguous", "complete", "singular"]
+    assert cells[order.index("unambiguous")] == "✗"   # F-002 exists for R-01/unambiguous
+    assert cells[order.index("singular")] == "?"      # model said violation, but no confirmed finding
+
+
+def test_related_quote_rendered_in_card():
+    f = _result().findings[0].model_copy(update={"related_quote": "Месяц определяется по дате совершения покупки"})
+    md = render_markdown(_result(findings=[f] + _result().findings[1:]))
+    assert "Противоречит:" in md and "Месяц определяется по дате совершения покупки" in md
+
+
+def test_incomplete_verdict_label():
+    r = _result(readiness=ReadinessVerdict.INCOMPLETE, findings=[], top_fixes=[])
+    assert "Проверка неполная" in render_markdown(r)

@@ -5,6 +5,8 @@ Runs often label the same defect with different criteria, so votes count *places
 from __future__ import annotations
 
 from reqaudit.models import Finding, Severity
+
+MIN_CONFIDENCE_FOR_CRITICAL = 2 / 3
 from reqaudit.verify.dedup import merge
 from reqaudit.verify.spans import overlap
 
@@ -25,5 +27,8 @@ def annotate(runs: list[list[Finding]]) -> tuple[list[Finding], list[Finding]]:
         if f.severity == Severity.MINOR and conf < MIN_CONFIDENCE_FOR_MINOR:
             dropped.append(f.model_copy(update={"confidence": conf, "dropped_reason": f"нестабильна: {votes}/{n}"}))
         else:
-            kept.append(f.model_copy(update={"confidence": conf}))
+            update = {"confidence": conf}
+            if f.severity == Severity.CRITICAL and conf < MIN_CONFIDENCE_FOR_CRITICAL - 1e-9:
+                update["severity"] = Severity.MAJOR  # one run alone must not flip the verdict
+            kept.append(f.model_copy(update=update))
     return kept, dropped

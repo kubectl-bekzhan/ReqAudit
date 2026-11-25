@@ -12,7 +12,7 @@ runner = CliRunner()
 def test_cli_writes_md_and_json(tmp_path):
     out = tmp_path / "out" / "r.md"
     res = runner.invoke(app, [str(EXAMPLE), str(out)])
-    assert res.exit_code == 0, res.output
+    assert res.exit_code == 3, res.output  # FakeLLM without responders: rules only -> incomplete
     assert out.exists()
     assert (tmp_path / "out" / "r.json").exists()
 
@@ -24,3 +24,10 @@ def test_cli_missing_file_exit_2(tmp_path):
     assert out.exists()
     data = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
     assert data["diagnostic"]["code"] == "not_found"
+
+
+def test_cli_warns_without_api_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    res = runner.invoke(app, [str(EXAMPLE), str(tmp_path / "r.md")])
+    assert "ключ" in res.output.lower()
+    assert res.exit_code == 3  # partial report: only deterministic checks

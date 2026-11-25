@@ -38,7 +38,7 @@ async def test_four_passes_and_quote_b(fake_llm_factory):
     llm = fake_llm_factory(RESP)
     res = await analyze(DOC, _reqs(), llm)
     assert len(llm.calls) == 4 and {c["stage"] for c in llm.calls} == {"set"}
-    assert len(res.findings) == 4  # consistency 2 (quote + quote_b) + completeness 2
+    assert len(res.findings) == 2  # consistency 1 + completeness 1 (side B is kept as related_quote)
     assert all(f.sources == [Source.SET_ANALYZER] for f in res.findings)
     assert res.traceability[0].rid == "R-01" and res.proposed_ac[0].given == "g"
     assert res.checklist[0].location is not None and not res.failures
@@ -68,3 +68,10 @@ async def test_set_finds_acceptance_vs_rule_conflict():
     kept, _ = ground(DOC, res.findings)
     target = DOC.text.index("31 января")
     assert any(f.location.char_start <= target + 20 and f.location.char_end >= target - 40 for f in kept)
+
+
+async def test_contradiction_is_one_finding_with_related_quote(fake_llm_factory):
+    res = await analyze(DOC, _reqs(), fake_llm_factory(RESP))
+    with_related = [f for f in res.findings if f.related_quote]
+    assert len(with_related) == 2  # one per SetFindingsOut pass, each with both sides
+    assert with_related[0].related_quote == "Месяц определяется по дате совершения покупки"

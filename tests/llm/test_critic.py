@@ -51,3 +51,9 @@ async def test_batches_of_40(fake_llm_factory):
 def test_critic_prompt_protects_contradiction_sides():
     from reqaudit.llm import prompts
     assert "разные стороны одного противоречия" in prompts.load("critic")
+
+
+async def test_rule_backed_findings_are_never_dropped(fake_llm_factory):
+    f = _f("F-001").model_copy(update={"sources": [Source.RULE, Source.INSPECTOR]})
+    kept, dropped = await review(DOC, [f], fake_llm_factory(RESP))
+    assert [k.fid for k in kept] == ["F-001"] and not dropped

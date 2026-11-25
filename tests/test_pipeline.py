@@ -93,3 +93,24 @@ async def test_scan_goes_through_ocr(fake_llm_factory):
 async def test_scan_without_ocr_is_diagnostic(fake_llm_factory):
     r = await _run(fake_llm_factory(FULL), path=SCAN, ocr=False)
     assert r.diagnostic and r.diagnostic.code == "no_text"
+
+
+async def test_all_llm_stages_failing_never_says_ready(fake_llm_factory):
+    from reqaudit.models import Severity
+    r = await _run(fake_llm_factory({}))
+    assert r.meta.partial_reason
+    assert r.readiness != ReadinessVerdict.READY
+    if not any(f.severity == Severity.CRITICAL for f in r.findings):
+        assert r.readiness == ReadinessVerdict.INCOMPLETE
+
+
+async def test_large_scan_is_ocred_in_page_chunks(fake_llm_factory, tmp_path):
+    import pymupdf
+    from reqaudit.ingest.ocr import ocr_pdf
+    doc = pymupdf.open()
+    for _ in range(25):
+        doc.new_page()
+    calls = []
+    llm = fake_llm_factory({"text": lambda content, stage: calls.append(1) or "текст страницы"})
+    text = await ocr_pdf(llm, doc.tobytes())
+    assert len(calls) == 3 and text.count("текст страницы") == 3

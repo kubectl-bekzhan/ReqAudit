@@ -38,7 +38,7 @@ def build_document(path: Path, data: bytes, text: str, fmt: Literal["md", "txt",
         raise IngestError(Diagnostic(code=DiagnosticCode.TOO_SHORT,
                                      message="В документе слишком мало текста для анализа требований.",
                                      hint="Проверьте, что передан полный документ требований."))
-    blocks = parse_markdown(text, page_of_line=page_of_line)
+    blocks = parse_markdown(text, page_of_line=page_of_line, line_mode=(fmt == "txt"))
     title = next((b.text for b in blocks if b.kind == BlockKind.HEADING), path.stem)
     return Document(source_path=str(path), source_sha256=hashlib.sha256(data).hexdigest(), title=title,
                     format=fmt, text=text, blocks=blocks, ocr_used=ocr_used, warnings=warnings or [])

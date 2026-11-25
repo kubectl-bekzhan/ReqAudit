@@ -1,6 +1,7 @@
 """Render AuditResult to Markdown (primary), HTML, and JSON. DOCX/PDF are optional (see SUPPORTED)."""
 from __future__ import annotations
 
+import re
 import sys
 from collections import Counter, OrderedDict
 from pathlib import Path
@@ -9,7 +10,7 @@ from zoneinfo import ZoneInfo
 import markdown as md_lib
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from reqaudit.models import AuditResult, Finding, Location, Severity
+from reqaudit.models import AuditResult, Finding, Location, Severity, VerdictStatus
 from reqaudit.report import labels
 
 TEMPLATES = Path(__file__).parent / "templates"
@@ -55,9 +56,11 @@ def _cell(s: str) -> str:
 
 def _context(r: AuditResult) -> dict:
     rids = {q.rid for q in r.requirements}
+    important = [f for f in r.findings if f.severity != Severity.MINOR]
+    minors = [f for f in r.findings if f.severity == Severity.MINOR]
     by_rid: dict[str, list[Finding]] = {}
     set_findings: list[Finding] = []
-    for f in r.findings:
+    for f in important:
         if f.criterion.value.startswith("set_") or not f.rids or f.rids[0] not in rids:
             set_findings.append(f)
         else:
@@ -67,15 +70,25 @@ def _context(r: AuditResult) -> dict:
     for v in r.verdicts:
         verdict_map.setdefault(v.rid, {})[v.criterion] = v.status
 
-    def verdict_line(rid: str) -> str:
-        vs = verdict_map.get(rid)
-        if not vs:
-            return ""
-        return " · ".join(f"{labels.STATUS_MARK[vs[c]]} {labels.CRITERION[c]}"
-                          for c in labels.REQUIREMENT_CRITERIA if c in vs)
+    confirmed = {(rid, f.criterion) for f in r.findings for rid in f.rids}
+
+    def matrix_row(rid: str) -> str:
+        """✗ only where a kept, quoted finding exists; a model 'violation' without one is shown as '?'."""
+        vs = verdict_map.get(rid, {})
+        cells = []
+        for c in labels.REQUIREMENT_CRITERIA:
+            if (rid, c) in confirmed:
+                cells.append("✗")
+            elif vs.get(c) == VerdictStatus.VIOLATION:
+                cells.append("?")
+            elif c in vs:
+                cells.append(labels.STATUS_MARK[vs[c]])
+            else:
+                cells.append(" ")
+        return " | ".join(cells)
 
     questions: OrderedDict[str, list[Finding]] = OrderedDict()
-    for f in sorted(r.findings, key=lambda f: f.location.char_start if f.location else 10**9):
+    for f in sorted(important, key=lambda f: f.location.char_start if f.location else 10**9):
         sec = " › ".join(f.location.section_path[-2:]) if f.location and f.location.section_path else "Документ в целом"
         questions.setdefault(sec, []).append(f)
 
@@ -97,6 +110,9 @@ def _context(r: AuditResult) -> dict:
         "ready": "Существенных дефектов не найдено; документ можно передавать в разработку.",
     }
     by_crit = Counter(labels.CRITERION[f.criterion] for f in r.findings)
+    ranked = sorted(important, key=lambda f: (f.severity != Severity.CRITICAL, -len(f.rids)))
+    model_names = sorted(set(r.meta.models.values()))
+    main_model = next((m for m in model_names if "opus" in m), model_names[0] if model_names else "—")
     return dict(
         r=r,
         title=r.meta.doc_name,
@@ -105,13 +121,19 @@ def _context(r: AuditResult) -> dict:
         duration=duration,
         tokens=tokens,
         total_cost=sum(u.cost_usd for u in usage),
-        by_rid=by_rid,
-        set_findings=set_findings,
-        verdict_line=verdict_line,
+        crit_by_rid={k: [f for f in fs if f.severity == Severity.CRITICAL] for k, fs in by_rid.items()},
+        major_req=[f for fs in by_rid.values() for f in fs if f.severity == Severity.MAJOR],
+        set_crit=[f for f in set_findings if f.severity == Severity.CRITICAL],
+        set_major=[f for f in set_findings if f.severity == Severity.MAJOR],
+        matrix_row=matrix_row,
+        top3=ranked[:3],
+        minors=minors,
+        minor_req_count=sum(1 for f in minors if f.rids),
+        main_model=f"`{main_model}`" if main_model != "—" else "—",
+        top_criteria="; ".join(f"{name} — {n}" for name, n in by_crit.most_common(4)) or "—",
         uncovered=uncovered,
         counts={k: counts.get(k, 0) for k in ("critical", "major", "minor")},
         reqs_with_findings=len({rid for f in r.findings for rid in f.rids if rid in rids}),
-        by_criterion=by_crit.most_common(),
         criticals=[f for f in r.findings if f.severity == Severity.CRITICAL],
         questions=list(questions.items()),
         readiness=labels.READINESS[r.readiness] if r.readiness else "не определён",
@@ -133,6 +155,7 @@ def _env() -> Environment:
                       lstrip_blocks=False, keep_trailing_newline=True, autoescape=False)
     env.filters["cell"] = _cell
     env.filters["oneline"] = lambda s: " ".join(str(s).split())
+    env.filters["plain"] = lambda s: re.sub(r"(\*\*|__|`)", "", str(s))
     return env
 
 

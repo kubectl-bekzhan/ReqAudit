@@ -7,6 +7,8 @@ from reqaudit.llm.schemas import InspectOut
 from reqaudit.models import CriterionVerdict, Document, Finding, Requirement, Source
 
 GROUP = 5
+MAX_PER_REQUIREMENT = 3
+_RANK = {"critical": 0, "major": 1, "minor": 2}
 
 
 def group_requirements(reqs: list[Requirement]) -> list[list[Requirement]]:
@@ -47,9 +49,10 @@ async def inspect(doc: Document, reqs: list[Requirement], llm) -> tuple[list[Cri
             if item.rid not in wanted:
                 continue
             verdicts += [CriterionVerdict(rid=item.rid, criterion=v.criterion, status=v.status) for v in item.verdicts]
+            top = sorted(item.findings, key=lambda f: _RANK[f.severity.value])[:MAX_PER_REQUIREMENT]
             findings += [Finding(rids=[item.rid], criterion=f.criterion, severity=f.severity, quote=f.quote,
                                  explanation=f.explanation, question=f.question, suggestion=f.suggestion,
-                                 sources=[Source.INSPECTOR]) for f in item.findings]
+                                 sources=[Source.INSPECTOR]) for f in top]
     if len(failed) == len(reqs):
         raise LLMFailure("inspector", "все группы требований завершились ошибкой")
     return verdicts, findings, failed

@@ -46,3 +46,23 @@ def test_separator_row_skipped_and_header_kept():
     assert len(rows) == 1  # header row and separator are not blocks
     assert rows[0].table_header == ["a", "b"]
     assert rows[0].text == "1 | 2"
+
+
+def test_pdf_table_continued_on_next_page_keeps_first_row():
+    doc = load(Path(__file__).resolve().parents[1] / "fixtures" / "requirements.pdf")
+    rows = [b for b in doc.blocks if b.kind == BlockKind.TABLE_ROW and "влияющие на иные продукты" in b.text]
+    assert rows and rows[0].table_header and rows[0].table_header[0].startswith("Проверка")
+
+
+def test_txt_each_line_is_a_block(tmp_path):
+    from reqaudit.ingest.text import build_document
+    lines = [f"Система должна выполнять действие номер {i} без участия оператора каждый день." for i in range(5)]
+    text = "\n".join(lines)
+    doc = build_document(tmp_path / "x.txt", text.encode(), text, "txt")
+    assert len([b for b in doc.blocks if b.kind == BlockKind.PARAGRAPH]) == 5
+
+
+def test_ordered_list_keeps_its_number():
+    from reqaudit.segment.ids import find_doc_id
+    blocks = parse_markdown("# T\n\n1. Проверить пользовательскую сессию.\n2. Проверить карту.\n")
+    assert blocks[1].text.startswith("1. ") and find_doc_id(blocks[1].text) == "1"

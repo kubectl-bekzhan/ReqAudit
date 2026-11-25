@@ -6,7 +6,7 @@ import re
 from reqaudit.models import Block, BlockKind, Location
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
-_LIST = re.compile(r"^\s{0,3}(?:[*+-]|\d{1,3}[.)])\s+(.*)$")
+_LIST = re.compile(r"^\s{0,3}([*+-]|\d{1,3}[.)])\s+(.*)$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _HRULE = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")
 _SEPARATOR_CELL = re.compile(r"^:?-{1,}:?$")
@@ -32,7 +32,8 @@ def _is_separator(cells: list[str]) -> bool:
     return bool(cells) and all(_SEPARATOR_CELL.match(c.replace(" ", "")) for c in cells if c) and any(cells)
 
 
-def parse_markdown(text: str, *, page_of_line: dict[int, int] | None = None) -> list[Block]:
+def parse_markdown(text: str, *, page_of_line: dict[int, int] | None = None, line_mode: bool = False) -> list[Block]:
+    """line_mode: every non-empty line is its own paragraph (plain-text documents without blank lines)."""
     lines = text.split("\n")
     offsets, pos = [], 0
     for ln in lines:
@@ -55,6 +56,8 @@ def parse_markdown(text: str, *, page_of_line: dict[int, int] | None = None) -> 
 
     i, n = 0, len(lines)
     header: list[str] | None = None
+    last_header: list[str] | None = None  # header of the most recent table, for tables split by a page break
+    last_table_line = -1
     while i < n:
         line = lines[i]
         stripped = line.strip()
@@ -84,15 +87,26 @@ def parse_markdown(text: str, *, page_of_line: dict[int, int] | None = None) -> 
             if _is_separator(cells):
                 i += 1
                 continue
+            cells = [clean_inline(c) for c in cells]
+            continuation = (header is None and last_header is not None and len(cells) == len(last_header)
+                            and cells != last_header
+                            and all(not lines[k].strip() for k in range(last_table_line + 1, i)))
+            if continuation:
+                header = last_header  # continuation of a table cut by a page break: this row is data
             if header is None:
                 header = cells  # header row is metadata of the following rows, not a block itself
             else:
                 add(BlockKind.TABLE_ROW, " | ".join(cells), i, i, header)
+            last_header, last_table_line = header, i
             i += 1
             continue
         header = None
         if m := _LIST.match(line):
-            body, j = [_BULLET_GLYPHS.sub("", m.group(1).strip())], i + 1
+            marker = m.group(1)
+            first = _BULLET_GLYPHS.sub("", m.group(2).strip())
+            if marker[0].isdigit():  # keep the document's own numbering ("1. …") as part of the text
+                first = f"{marker[:-1]}. {first}"
+            body, j = [first], i + 1
             while j < n and lines[j].strip() and lines[j].startswith(("  ", "\t")) and not _LIST.match(lines[j]):
                 body.append(lines[j].strip())
                 j += 1
@@ -100,7 +114,7 @@ def parse_markdown(text: str, *, page_of_line: dict[int, int] | None = None) -> 
             i = j
             continue
         body, j = [stripped], i + 1
-        while j < n:
+        while j < n and not line_mode:
             nxt = lines[j]
             if (not nxt.strip() or _HEADING.match(nxt) or _LIST.match(nxt) or _FENCE.match(nxt)
                     or nxt.strip().startswith("|") or _HRULE.match(nxt)):

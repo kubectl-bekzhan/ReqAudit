@@ -86,3 +86,21 @@ async def test_inspector_flags_multi_statement_requirement():
     singular = [v for v in verdicts if v.criterion == Criterion.SINGULAR]
     assert singular and singular[0].status == VerdictStatus.VIOLATION
     assert findings
+
+
+async def test_at_most_three_findings_per_requirement_keeping_most_severe(fake_llm_factory):
+    sev = [Severity.MINOR, Severity.CRITICAL, Severity.MINOR, Severity.MAJOR, Severity.MINOR]
+
+    def many(task, stage):
+        return InspectOut(items=[ReqReview(rid="R-01", verdicts=[], findings=[
+            FindingOut(criterion=Criterion.UNAMBIGUOUS, severity=s, quote=f"q{i}", explanation="e", question="q",
+                       suggestion=None) for i, s in enumerate(sev)])])
+
+    _, findings, _ = await inspect(_doc(), [_req(1, "A")], fake_llm_factory({"InspectOut": many}))
+    assert [f.severity for f in findings] == [Severity.CRITICAL, Severity.MAJOR, Severity.MINOR]
+
+
+def test_inspector_prompt_limits_noise():
+    from reqaudit.llm import prompts
+    text = prompts.load("inspector")
+    assert "не более 3" in text and "критериев приёмки" in text

@@ -67,8 +67,10 @@ def match(findings: list[Finding], gold: list[GoldItem], doc: Document) -> Match
     matched, strict, used = [], [], set()
     for g in gold:
         spans = _anchor_spans(doc, g)
-        hits = [i for i, f in enumerate(findings) if f.location and any(overlap(f.location, s) or
-                (s.char_start <= f.location.char_start and f.location.char_end <= s.char_end) for s in spans)]
+        def hit(loc):
+            return loc is not None and any(overlap(loc, s) or (s.char_start <= loc.char_start and loc.char_end <= s.char_end)
+                                           for s in spans)
+        hits = [i for i, f in enumerate(findings) if hit(f.location) or hit(f.related_location)]
         if hits:
             matched.append(g.id)
             used.update(hits)

@@ -36,7 +36,7 @@ def _llm(profile="dev", **kw):
 def test_cost_formula():
     assert cost("claude-opus-5-5", input_tokens=1_000_000, output_tokens=0) == pytest.approx(4.0)
     assert cost("claude-opus-5-5", input_tokens=0, output_tokens=1_000_000) == pytest.approx(20.0)
-    assert cost("claude-haiku-5-5", input_tokens=0, output_tokens=0, cache_read_tokens=1_000_000) == pytest.approx(0.01)
+    assert cost("claude-haiku-5-5", input_tokens=0, output_tokens=0, cache_read_tokens=50_000) == pytest.approx(0.0005)
 
 
 def test_profiles():
@@ -118,3 +118,19 @@ async def test_truncated_json_becomes_llm_failure():
 def test_large_output_stages_have_room():
     assert PROFILES["final"]["set"].max_tokens >= 20000
     assert PROFILES["dev"]["set"].max_tokens >= 20000
+
+
+async def test_missing_credentials_become_llm_failure():
+    class NoAuth:
+        async def parse(self, **kw):
+            raise TypeError("Could not resolve authentication method")
+
+    llm = LLM("dev", client=SimpleNamespace(beta=SimpleNamespace(messages=NoAuth())))
+    with pytest.raises(LLMFailure) as e:
+        await llm.structured("inspector", system="s", document="d", task="t", schema=Echo)
+    assert "ключ" in e.value.reason
+
+
+def test_haiku_long_context_price_tier():
+    assert cost("claude-haiku-5-5", input_tokens=200_000, output_tokens=0) == pytest.approx(0.10)
+    assert cost("claude-haiku-5-5", input_tokens=50_000, output_tokens=0) == pytest.approx(0.005)

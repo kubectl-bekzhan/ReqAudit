@@ -58,3 +58,11 @@ def test_annotate_marks_confidence_and_drops_unstable_minor():
 def test_annotate_single_run_full_confidence():
     kept, dropped = annotate([[_f(0, 10, sev=Severity.MINOR)]])
     assert kept[0].confidence == 1.0 and not dropped
+
+
+def test_unstable_critical_is_downgraded():
+    crit = _f(0, 30, sev=Severity.CRITICAL, crit=Criterion.SET_CONSISTENT)
+    kept, _ = annotate([[crit], [], []])
+    assert kept[0].severity == Severity.MAJOR
+    kept2, _ = annotate([[crit], [crit], []])
+    assert kept2[0].severity == Severity.CRITICAL

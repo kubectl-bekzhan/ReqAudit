@@ -142,6 +142,8 @@ class LLM:
                     r = await self.client.beta.messages.create(**kwargs)
             except anthropic.APIError as e:
                 raise LLMFailure(stage, f"ошибка API: {type(e).__name__}") from e
+            except TypeError as e:  # the SDK raises TypeError when no API key / auth method is configured
+                raise LLMFailure(stage, "не найден ключ API (ANTHROPIC_API_KEY): модель недоступна") from e
             except ValidationError as e:  # truncated or malformed structured output
                 raise LLMFailure(stage, "ответ модели обрезан или не соответствует схеме") from e
             latency_ms = int((time.monotonic() - t0) * 1000)

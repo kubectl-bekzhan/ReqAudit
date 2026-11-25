@@ -37,9 +37,10 @@ async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost:
         runs_findings.append(kept)
         verdicts, set_result = verdicts or v, set_result if set_result.findings else s
 
-    llm_findings = consensus.annotate(runs_findings)
+    llm_findings, unstable = consensus.annotate(runs_findings)
     merged = dedup.merge(rule_findings + llm_findings)
     findings, dropped = await critic.review(doc, merged, llm)
+    dropped = unstable + dropped
     readiness, top = verdict.decide(findings)
 
     meta.finished_at, meta.usage, meta.models = datetime.now(timezone.utc), llm.usage, llm.models()

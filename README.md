@@ -23,7 +23,7 @@ uv run reqaudit examples/requirements.md reports/requirements-report.md
 
 Итоговый отчёт в репозитории получен командой
 `uv run reqaudit examples/requirements.md reports/requirements-report.md --profile final --runs 3`
-(модель `claude-opus-5-5`, ≈ 15–20 мин, ≈ $4–6; журнал вызовов — `reports/requirements-report.trace.jsonl`). Быстрый прогон на `dev` (`claude-haiku-5-5`) — ≈ 3 мин и ≈ $0,07–0,10; формулировки будут отличаться от итогового отчёта.
+(модель `claude-opus-5-5`, 7 мин 46 с, $5,53; журнал вызовов — `reports/requirements-report.trace.jsonl`). На итоговом отчёте: 96 % эталонных дефектов найдено, 86 % — с подходящим критерием, 98,4 % цитат подтверждены. Быстрый прогон на `dev` (`claude-haiku-5-5`) — ≈ 3 мин и ≈ $0,07–0,10; формулировки будут отличаться от итогового отчёта.
 
 Нужен платный ключ Anthropic API (бесплатного тарифа у Claude нет). Без ключа агент всё равно отработает: выдаст отчёт только с детерминированными проверками, пометит его как неполный и не вынесет вердикт «готов».
 

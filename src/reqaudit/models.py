@@ -135,6 +135,7 @@ class Finding(BaseModel):
     sources: list[Source]
     rule_id: str | None = None
     location: Location | None = None
+    category: str | None = None  # e.g. "fintech" for findings of the fintech-risk pass
     related_quote: str | None = None  # the other side of a contradiction
     related_location: Location | None = None
     confidence: float = 1.0
@@ -173,6 +174,24 @@ class ProposedAC(BaseModel):
     when: str
     then: str
     rationale: str
+
+
+class AuthorAnswer(BaseModel):
+    """An author's answer to a clarifying question, anchored to the document by the finding's quote."""
+    fid: str
+    quote: str
+    question: str
+    answer: str
+
+
+class AnswerOutcome(BaseModel):
+    question: str
+    answer: str
+    quote: str
+    status: Literal["closed", "partial", "open"]
+    revised_requirement: str | None = None
+    new_question: str | None = None
+    location: Location | None = None
 
 
 class Usage(BaseModel):
@@ -216,5 +235,6 @@ class AuditResult(BaseModel):
     checklist: list[ChecklistItem] = Field(default_factory=list)
     traceability: list[TraceRow] = Field(default_factory=list)
     proposed_ac: list[ProposedAC] = Field(default_factory=list)
+    answers: list[AnswerOutcome] = Field(default_factory=list)
     readiness: ReadinessVerdict | None = None
     top_fixes: list[str] = Field(default_factory=list)

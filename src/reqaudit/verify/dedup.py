@@ -37,6 +37,7 @@ def _combine(a: Finding, b: Finding) -> Finding:
         "rids": list(dict.fromkeys([*a.rids, *b.rids])),
         "rule_id": a.rule_id or b.rule_id,
         "confidence": max(a.confidence, b.confidence),
+        "category": a.category or b.category,
     })
 
 

@@ -178,3 +178,25 @@ def test_related_quote_rendered_in_card():
 def test_incomplete_verdict_label():
     r = _result(readiness=ReadinessVerdict.INCOMPLETE, findings=[], top_fixes=[])
     assert "Проверка неполная" in render_markdown(r)
+
+
+def test_answers_section_and_brief_line():
+    from reqaudit.models import AnswerOutcome
+    a = AnswerOutcome(question="Разрешён ли второй push?", answer="Да.", quote="максимум один такой push",
+                      status="closed", revised_requirement="Новый текст Ф-3", new_question=None)
+    md = render_markdown(_result(answers=[a]))
+    assert "## 9. Учёт ответов автора" in md and "Новый текст Ф-3" in md
+    brief = md[md.index("## Кратко"):md.index("## 1. Паспорт прогона")]
+    assert "Учтено ответов автора: 1" in brief
+    assert md.index("## 8. Итог") < md.index("## 9. Учёт ответов автора") < md.index("## Приложение А")
+    assert "## 9. Учёт ответов автора" not in render_markdown(_result())
+
+
+def test_fintech_subsection():
+    base = _result()
+    fin = base.findings[1].model_copy(update={"fid": "F-010", "category": "fintech", "rids": [],
+                                              "criterion": Criterion.SET_COMPLETE})
+    md = render_markdown(_result(findings=base.findings + [fin]))
+    sec = md[md.index("### 4.4 Финтех-риски"):md.index("## 5. Чек-лист ревью")]
+    assert "F-010" in sec
+    assert "Финтех-рисков не найдено" in render_markdown(_result())

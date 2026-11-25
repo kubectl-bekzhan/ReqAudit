@@ -17,7 +17,7 @@ from reqaudit.models import Usage
 
 T = TypeVar("T", bound=BaseModel)
 
-STAGES = ("classify", "inspector", "set", "critic", "ocr", "judge")
+STAGES = ("classify", "inspector", "set", "critic", "ocr", "judge", "answers")
 HAIKU, OPUS = "claude-haiku-5-5", "claude-opus-5-5"
 
 
@@ -40,6 +40,7 @@ PROFILES: dict[str, dict[str, StageCfg]] = {
         "set": StageCfg(OPUS, "high", BIG),
         "critic": StageCfg(OPUS, "high", BIG),
         "judge": StageCfg(HAIKU, "low"),
+        "answers": StageCfg(OPUS, "high"),
     },
 }
 

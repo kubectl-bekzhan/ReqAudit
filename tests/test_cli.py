@@ -31,3 +31,13 @@ def test_cli_warns_without_api_key(tmp_path, monkeypatch):
     res = runner.invoke(app, [str(EXAMPLE), str(tmp_path / "r.md")])
     assert "ключ" in res.output.lower()
     assert res.exit_code == 3  # partial report: only deterministic checks
+
+
+def test_cli_writes_questions_file_when_findings_exist(tmp_path, monkeypatch):
+    from tests.test_pipeline import FULL
+    from tests.conftest import FakeLLM
+    monkeypatch.setattr("reqaudit.pipeline.LLM", lambda profile, **kw: FakeLLM(FULL))
+    out = tmp_path / "r.md"
+    res = runner.invoke(app, [str(EXAMPLE), str(out)])
+    assert res.exit_code == 0, res.output
+    assert (tmp_path / "r.questions.md").exists()

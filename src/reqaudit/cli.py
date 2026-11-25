@@ -12,6 +12,7 @@ import typer
 from dotenv import load_dotenv
 
 from reqaudit import pipeline
+from reqaudit.answers import write_questions
 from reqaudit.models import AuditResult, RunMeta
 from reqaudit.report import render
 from reqaudit.version import agent_version
@@ -29,6 +30,7 @@ def main(
     profile: Annotated[Optional[str], typer.Option(help="dev (claude-haiku-5-5) | final (claude-opus-5-5)")] = None,
     no_ocr: Annotated[bool, typer.Option("--no-ocr", help="Не распознавать сканы")] = False,
     max_cost: Annotated[Optional[float], typer.Option(help="Лимит стоимости прогона, $")] = None,
+    answers: Annotated[Optional[Path], typer.Option(help="Файл с ответами автора (<отчёт>.questions.md)")] = None,
 ) -> None:
     load_dotenv()
     if not os.getenv("ANTHROPIC_API_KEY"):
@@ -42,7 +44,7 @@ def main(
     code = 0
     try:
         result = asyncio.run(pipeline.run(input_path, profile=profile, runs=runs, ocr=not no_ocr,
-                                          max_cost=max_cost, trace_path=trace))
+                                          max_cost=max_cost, trace_path=trace, answers_path=answers))
         code = 2 if result.diagnostic else (3 if result.meta.partial_reason else 0)
     except Exception as e:  # last resort: still leave a report behind
         traceback.print_exc()
@@ -51,7 +53,9 @@ def main(
                                           agent_version=agent_version(), profile=profile, runs=runs, models={},
                                           partial_reason=f"внутренняя ошибка агента: {type(e).__name__}: {e}"))
         code = 1
-    for p in render.write(result, output_path, chosen):
+    paths = render.write(result, output_path, chosen)
+    q = write_questions(result, output_path.with_suffix(".questions.md"))
+    for p in paths + ([q] if q else []):
         typer.echo(f"Записано: {p}")
     if result.readiness:
         typer.echo(f"Вердикт: {result.readiness.value}; находок: {len(result.findings)}; "

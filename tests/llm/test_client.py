@@ -42,7 +42,7 @@ def test_cost_formula():
 def test_profiles():
     assert PROFILES["final"]["inspector"].model == "claude-opus-5-5"
     assert PROFILES["dev"]["inspector"].model == "claude-haiku-5-5"
-    assert set(PROFILES["dev"]) == {"classify", "inspector", "set", "critic", "ocr", "judge"}
+    assert set(PROFILES["dev"]) == {"classify", "inspector", "set", "critic", "ocr", "judge", "answers"}
 
 
 async def test_structured_returns_parsed_and_tracks_usage():

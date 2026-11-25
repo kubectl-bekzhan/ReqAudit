@@ -37,8 +37,9 @@ RESP = {
 async def test_four_passes_and_quote_b(fake_llm_factory):
     llm = fake_llm_factory(RESP)
     res = await analyze(DOC, _reqs(), llm)
-    assert len(llm.calls) == 4 and {c["stage"] for c in llm.calls} == {"set"}
-    assert len(res.findings) == 2  # consistency 1 + completeness 1 (side B is kept as related_quote)
+    assert len(llm.calls) == 5 and {c["stage"] for c in llm.calls} == {"set"}
+    assert len(res.findings) == 3  # consistency, completeness, fintech (side B is kept as related_quote)
+    assert sum(1 for f in res.findings if f.category == "fintech") == 1
     assert all(f.sources == [Source.SET_ANALYZER] for f in res.findings)
     assert res.traceability[0].rid == "R-01" and res.proposed_ac[0].given == "g"
     assert res.checklist[0].location is not None and not res.failures
@@ -73,5 +74,14 @@ async def test_set_finds_acceptance_vs_rule_conflict():
 async def test_contradiction_is_one_finding_with_related_quote(fake_llm_factory):
     res = await analyze(DOC, _reqs(), fake_llm_factory(RESP))
     with_related = [f for f in res.findings if f.related_quote]
-    assert len(with_related) == 2  # one per SetFindingsOut pass, each with both sides
+    assert len(with_related) == 3  # one per SetFindingsOut pass, each with both sides
     assert with_related[0].related_quote == "Месяц определяется по дате совершения покупки"
+
+
+def test_fintech_and_calibration_prompts():
+    from reqaudit.llm import prompts
+    fin = prompts.load("set_fintech").lower()
+    for topic in ("персональн", "минимальных единицах", "часов", "идемпотентн", "аудит", "откат"):
+        assert topic in fin, topic
+    crit = prompts.load("criteria_ru")
+    assert "Не завышай важность" in crit and "Примеры калибровки" in crit

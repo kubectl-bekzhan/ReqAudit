@@ -114,3 +114,20 @@ async def test_large_scan_is_ocred_in_page_chunks(fake_llm_factory, tmp_path):
     llm = fake_llm_factory({"text": lambda content, stage: calls.append(1) or "текст страницы"})
     text = await ocr_pdf(llm, doc.tobytes())
     assert len(calls) == 3 and text.count("текст страницы") == 3
+
+
+async def test_answers_reach_llm_stages_and_are_assessed(fake_llm_factory, tmp_path):
+    from reqaudit.llm.schemas import AnswerAssessOut, AnswersOut
+    q = tmp_path / "q.md"
+    q.write_text("## F-001 · критичный · x\n\n> На карту приходится максимум один такой push за календарный месяц\n\n"
+                 "Вопрос: Разрешён ли второй push после смены порога?\n\nОтвет: Да, разрешён.\n", encoding="utf-8")
+    resp = dict(FULL)
+    resp["AnswersOut"] = AnswersOut(items=[AnswerAssessOut(idx=1, status="closed",
+                                                           revised_requirement="Не более одного push в месяц до смены порога.",
+                                                           new_question=None)])
+    llm = fake_llm_factory(resp)
+    r = await _run(llm, answers_path=q)
+    insp = [c for c in llm.calls if c["stage"] == "inspector"]
+    assert insp and all("Уточнения автора" in c["document"] for c in insp)
+    assert len(r.answers) == 1 and r.answers[0].status == "closed" and r.answers[0].location is not None
+    assert r.answers[0].revised_requirement.startswith("Не более одного")

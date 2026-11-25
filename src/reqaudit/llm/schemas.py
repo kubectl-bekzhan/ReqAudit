@@ -84,3 +84,14 @@ class CriticItem(BaseModel):
 
 class CriticOut(BaseModel):
     items: list[CriticItem]
+
+
+class AnswerAssessOut(BaseModel):
+    idx: int
+    status: Literal["closed", "partial", "open"]
+    revised_requirement: str | None
+    new_question: str | None
+
+
+class AnswersOut(BaseModel):
+    items: list[AnswerAssessOut]

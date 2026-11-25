@@ -31,11 +31,11 @@ def _task(group: list[Requirement]) -> str:
     return "\n".join(lines)
 
 
-async def inspect(doc: Document, reqs: list[Requirement], llm) -> tuple[list[CriterionVerdict], list[Finding], list[str]]:
+async def inspect(doc: Document, reqs: list[Requirement], llm, *, notes: str = "") -> tuple[list[CriterionVerdict], list[Finding], list[str]]:
     if not reqs:
         return [], [], []
     groups = group_requirements(reqs)
-    results = await llm.structured_many("inspector", system=prompts.with_criteria("inspector"), document=doc.text,
+    results = await llm.structured_many("inspector", system=prompts.with_criteria("inspector"), document=doc.text + notes,
                                         tasks=[_task(g) for g in groups], schema=InspectOut)
     verdicts: list[CriterionVerdict] = []
     findings: list[Finding] = []

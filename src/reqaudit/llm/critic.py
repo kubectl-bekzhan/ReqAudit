@@ -20,10 +20,10 @@ def _task(batch: list[Finding]) -> str:
     return "\n".join(lines)
 
 
-async def review(doc: Document, findings: list[Finding], llm) -> tuple[list[Finding], list[Finding]]:
+async def review(doc: Document, findings: list[Finding], llm, *, notes: str = "") -> tuple[list[Finding], list[Finding]]:
     to_judge = [f for f in findings if any(s != Source.RULE for s in f.sources)]
     batches = [to_judge[i:i + BATCH] for i in range(0, len(to_judge), BATCH)]
-    results = await llm.structured_many("critic", system=prompts.with_criteria("critic"), document=doc.text,
+    results = await llm.structured_many("critic", system=prompts.with_criteria("critic"), document=doc.text + notes,
                                         tasks=[_task(b) for b in batches], schema=CriticOut) if batches else []
     decisions = {}
     for res in results:

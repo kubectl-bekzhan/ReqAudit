@@ -8,9 +8,11 @@ import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
 
+from reqaudit import answers as answers_io
 from reqaudit import ingest, rules
 from reqaudit.ingest.ocr import ocr_pdf
 from reqaudit.ingest.text import build_document
+from reqaudit.llm import answers as answers_llm
 from reqaudit.llm import critic, inspector, set_analyzer
 from reqaudit.llm.client import LLM, BudgetExceeded, LLMFailure
 from reqaudit.models import (AuditResult, CriterionVerdict, Diagnostic, DiagnosticCode, Document, Finding,
@@ -22,7 +24,7 @@ from reqaudit.verify import consensus, dedup, grounding
 from reqaudit.version import agent_version
 
 SET_PASS_RU = {"consistency": "согласованность", "completeness": "полнота", "traceability": "трассируемость",
-               "checklist": "чек-лист"}
+               "checklist": "чек-лист", "fintech": "финтех-риски"}
 SOFT_ERRORS = (LLMFailure, BudgetExceeded)
 
 
@@ -48,8 +50,9 @@ def _fallback_requirements(doc: Document) -> list[Requirement]:
                         block_ids=c.block_ids, location=c.location) for i, c in enumerate(candidates(doc), 1)]
 
 
-async def _one_run(doc: Document, reqs: list[Requirement], llm, partial: list[str]):
-    ins, st = await asyncio.gather(inspector.inspect(doc, reqs, llm), set_analyzer.analyze(doc, reqs, llm),
+async def _one_run(doc: Document, reqs: list[Requirement], llm, partial: list[str], notes: str = ""):
+    ins, st = await asyncio.gather(inspector.inspect(doc, reqs, llm, notes=notes),
+                                   set_analyzer.analyze(doc, reqs, llm, notes=notes),
                                    return_exceptions=True)
     verdicts: list[CriterionVerdict] = []
     found: list[Finding] = []
@@ -73,7 +76,7 @@ async def _one_run(doc: Document, reqs: list[Requirement], llm, partial: list[st
 
 
 async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost: float | None,
-              trace_path: Path | None = None, llm=None) -> AuditResult:
+              trace_path: Path | None = None, llm=None, answers_path: Path | None = None) -> AuditResult:
     llm = llm or LLM(profile, max_cost=max_cost)
     llm.trace_path = trace_path
     input_path = Path(input_path)
@@ -101,10 +104,12 @@ async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost:
         partial.append(_reason("нарезка", e))
         reqs = _fallback_requirements(doc)
     rule_findings = rules.run_all(doc, reqs)
+    author_answers = answers_io.parse_answers(answers_path) if answers_path else []
+    notes = answers_io.render_notes(author_answers)
 
-    results = [await _one_run(doc, reqs, llm, partial)]  # first run alone: it writes the prompt caches
+    results = [await _one_run(doc, reqs, llm, partial, notes)]  # first run alone: it writes the prompt caches
     if runs > 1:
-        results += await asyncio.gather(*(_one_run(doc, reqs, llm, partial) for _ in range(runs - 1)))
+        results += await asyncio.gather(*(_one_run(doc, reqs, llm, partial, notes) for _ in range(runs - 1)))
 
     verdicts = next((v for v, *_ in results if v), [])
     set_result = next((s for _, s, *_ in results if s.checklist or s.traceability or s.findings),
@@ -120,13 +125,18 @@ async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost:
     llm_kept, unstable = consensus.annotate([kept for _, _, kept, _ in results])
     merged = dedup.merge(rule_findings + llm_kept)
     try:
-        findings, critic_dropped = await critic.review(doc, merged, llm)
+        findings, critic_dropped = await critic.review(doc, merged, llm, notes=notes)
     except SOFT_ERRORS as e:
         partial.append(_reason("критик", e))
         findings, critic_dropped = merged, []
+    try:
+        outcomes = await answers_llm.assess(doc, author_answers, llm)
+    except BudgetExceeded as e:
+        partial.append(_reason("учёт ответов", e))
+        outcomes = []
     meta.partial_reason = "; ".join(dict.fromkeys(partial)) or None
     readiness, top = verdict.decide(findings, partial=bool(partial))
     return finish(requirements=reqs, verdicts=verdicts, findings=findings,
                   dropped=ground_dropped + unstable + critic_dropped, checklist=set_result.checklist,
-                  traceability=set_result.traceability, proposed_ac=set_result.proposed_ac,
+                  traceability=set_result.traceability, proposed_ac=set_result.proposed_ac, answers=outcomes,
                   readiness=readiness, top_fixes=top)

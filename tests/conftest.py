@@ -26,7 +26,8 @@ class FakeLLM:
         return 0.0
 
     async def structured(self, stage: str, *, system: str, document: str, task: str, schema: type) -> Any:
-        self.calls.append({"stage": stage, "system": system, "task": task, "schema": schema.__name__})
+        self.calls.append({"stage": stage, "system": system, "task": task, "schema": schema.__name__,
+                           "document": document})
         resp = self.responders.get(schema.__name__)
         if resp is None:
             raise LLMFailure(stage, f"no fake responder for {schema.__name__}")

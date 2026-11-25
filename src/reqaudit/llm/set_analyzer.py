@@ -25,6 +25,7 @@ PASSES = {
     "completeness": ("set_completeness", SetFindingsOut),
     "traceability": ("set_traceability", TraceOut),
     "checklist": ("set_checklist", ChecklistOut),
+    "fintech": ("set_fintech", SetFindingsOut),
 }
 
 
@@ -35,24 +36,24 @@ def _req_list(reqs: list[Requirement]) -> str:
     return "\n".join(lines)
 
 
-def _to_findings(items: list[SetFindingOut], known: set[str]) -> list[Finding]:
+def _to_findings(items: list[SetFindingOut], known: set[str], category: str | None = None) -> list[Finding]:
     out: list[Finding] = []
     for f in items:
         rids = [r for r in f.rids if r in known]
         base = dict(rids=rids, criterion=f.criterion, severity=f.severity, explanation=f.explanation,
-                    question=f.question, suggestion=f.suggestion, sources=[Source.SET_ANALYZER])
+                    question=f.question, suggestion=f.suggestion, sources=[Source.SET_ANALYZER], category=category)
         out.append(Finding(quote=f.quote, related_quote=f.quote_b or None, **base))
     return out
 
 
-async def analyze(doc: Document, reqs: list[Requirement], llm) -> SetAnalysis:
+async def analyze(doc: Document, reqs: list[Requirement], llm, *, notes: str = "") -> SetAnalysis:
     task = _req_list(reqs)
     known = {r.rid for r in reqs}
 
     async def run(name: str):
         prompt, schema = PASSES[name]
         try:
-            return await llm.structured("set", system=prompts.with_criteria(prompt), document=doc.text, task=task,
+            return await llm.structured("set", system=prompts.with_criteria(prompt), document=doc.text + notes, task=task,
                                         schema=schema)
         except LLMFailure as e:
             return e
@@ -60,9 +61,9 @@ async def analyze(doc: Document, reqs: list[Requirement], llm) -> SetAnalysis:
     names = list(PASSES)
     results = dict(zip(names, await asyncio.gather(*(run(n) for n in names))))
     res = SetAnalysis(failures=[n for n, r in results.items() if isinstance(r, LLMFailure)])
-    for name in ("consistency", "completeness"):
+    for name in ("consistency", "completeness", "fintech"):
         if not isinstance(results[name], LLMFailure):
-            res.findings += _to_findings(results[name].findings, known)
+            res.findings += _to_findings(results[name].findings, known, "fintech" if name == "fintech" else None)
     tr = results["traceability"]
     if not isinstance(tr, LLMFailure):
         res.traceability = [t for t in tr.rows if t.rid in known]

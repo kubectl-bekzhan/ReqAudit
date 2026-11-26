@@ -63,3 +63,9 @@ reports/dev-run.*
 # local working notes (kept on disk, not in the repo)
 docs/implementation-plan.md
 reports/demo/*.trace.jsonl
+
+# kept on disk, not published
+reports/archive/
+reports/demo/*.json
+.github/
+docs/design.md

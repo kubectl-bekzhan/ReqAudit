@@ -57,3 +57,11 @@ async def test_rule_backed_findings_are_never_dropped(fake_llm_factory):
     f = _f("F-001").model_copy(update={"sources": [Source.RULE, Source.INSPECTOR]})
     kept, dropped = await review(DOC, [f], fake_llm_factory(RESP))
     assert [k.fid for k in kept] == ["F-001"] and not dropped
+
+
+async def test_critic_reasons_do_not_leak_preliminary_ids(fake_llm_factory):
+    resp = {"CriticOut": CriticOut(items=[CriticItem(fid="F-001", action="drop", severity=None,
+                                                     reason="Дубль F-002: тот же вопрос.")])}
+    f1, f2 = _f("F-001"), _f("F-002").model_copy(update={"quote": "Сервис передаёт push на отправку"})
+    _, dropped = await review(DOC, [f1, f2], fake_llm_factory(resp))
+    assert "F-002" not in dropped[0].dropped_reason and "«Сервис передаёт push" in dropped[0].dropped_reason

@@ -255,3 +255,25 @@ def test_equal_contradictions_follow_document_order():
                                    "extra_locations": [_loc(1, 2)] * 4, "location": _loc(900, 950, line=120)})
     from reqaudit.report.verdict import rank
     assert [f.fid for f in rank([late, early])] == ["F-001", "F-002"]
+
+
+def test_requirements_with_violations_follow_the_matrix():
+    base = _result()
+    grouped = base.findings[0].model_copy(update={"rids": ["R-01", "R-02"]})  # set-level problem touching 2 reqs
+    md = render_markdown(_result(findings=[grouped, base.findings[1]]))
+    assert "| Требований с нарушениями | 1 |" in md  # only R-01 has a requirement-level finding (F-002)
+
+
+def test_fintech_not_duplicated_and_missing_fix_is_explained():
+    base = _result()
+    fin = base.findings[1].model_copy(update={"fid": "F-010", "category": "fintech", "rids": [],
+                                              "criterion": Criterion.SET_COMPLETE, "suggestion": None})
+    md = render_markdown(_result(findings=base.findings + [fin]))
+    assert md.count("| F-010 |") == 1
+    assert "нужен ответ автора" in md
+
+
+def test_diagnostic_passport_says_model_not_called():
+    from reqaudit.models import Diagnostic, DiagnosticCode
+    r = AuditResult(meta=_result().meta, diagnostic=Diagnostic(code=DiagnosticCode.CORRUPTED, message="m", hint="h"))
+    assert "не вызывалась" in render_markdown(r)

@@ -49,6 +49,6 @@ async def group(doc: Document, findings: list[Finding], llm, *, notes: str = "")
             "category": next((m.category for m in members if m.category), None),
             "extra_quotes": [q for q, _ in extra],
             "extra_locations": [loc for _, loc in extra],
-            "confidence": max(m.confidence for m in members),
+            "confidence": head.confidence,
         }))
     return merged + [f for f in findings if f.fid not in used]

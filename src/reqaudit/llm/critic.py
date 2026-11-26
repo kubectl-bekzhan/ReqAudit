@@ -1,6 +1,8 @@
 """LLM critic: drops false positives and recalibrates severity. Fail-open: anything not judged is kept."""
 from __future__ import annotations
 
+import re
+
 from reqaudit.llm import prompts
 from reqaudit.llm.client import LLMFailure
 from reqaudit.llm.schemas import CriticOut
@@ -29,6 +31,15 @@ async def review(doc: Document, findings: list[Finding], llm, *, notes: str = ""
     for res in results:
         if not isinstance(res, LLMFailure):
             decisions.update({it.fid: it for it in res.items})
+    quote_of = {f.fid: " ".join(f.quote.split()) for f in findings}
+
+    def readable(reason: str) -> str:
+        """Finding ids are renumbered later; name the referenced finding by its quote instead."""
+        def sub(m: re.Match) -> str:
+            q = quote_of.get(m.group(0))
+            return f"«{q[:60]}{'…' if len(q) > 60 else ''}»" if q else "другой находки"
+        return re.sub(r"F-\d{3}", sub, reason)
+
     kept: list[Finding] = []
     dropped: list[Finding] = []
     for f in findings:
@@ -38,7 +49,7 @@ async def review(doc: Document, findings: list[Finding], llm, *, notes: str = ""
         elif d.action == "drop" and Source.RULE in f.sources:
             kept.append(f)  # deterministic rule evidence is a fact; the critic may only recalibrate it
         elif d.action == "drop":
-            dropped.append(f.model_copy(update={"dropped_reason": f"критик: {d.reason}"}))
+            dropped.append(f.model_copy(update={"dropped_reason": f"критик: {readable(d.reason)}"}))
         else:
             kept.append(f.model_copy(update={"severity": d.severity or f.severity}))
     return kept, dropped

@@ -21,6 +21,7 @@ from reqaudit.report import verdict
 from reqaudit.segment import segment
 from reqaudit.segment.structure import candidates
 from reqaudit.verify import consensus, dedup, grounding
+from reqaudit.verify.tidy import tidy
 from reqaudit.version import agent_version
 
 SET_PASS_RU = {"consistency": "согласованность", "completeness": "полнота", "traceability": "трассируемость",
@@ -145,7 +146,7 @@ async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost:
         findings = await grouping.group(doc, findings, llm, notes=notes)
     except BudgetExceeded as e:
         partial.append(_reason("группировка", e))
-    findings = dedup.renumber(findings)
+    findings = dedup.renumber(tidy(findings))
     if author_answers:
         say(f"Учёт ответов автора: {len(author_answers)}")
     try:

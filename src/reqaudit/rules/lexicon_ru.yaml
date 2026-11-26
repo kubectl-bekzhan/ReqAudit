@@ -39,6 +39,15 @@ inclusive_markers: 'включительно|включая|не включая|
 mutation_verbs: 'save|create|update|delete|remove|add|set|сохран\w*|созда\w*|измен\w*|удал\w*|обнов\w*|замен\w*|добав\w*'
 api_signs: 'REST type|Request URL|HTTP[- ]метод|Endpoint|Эндпоинт|Controller|\bCURL\b'
 
+nfr_section: 'нефункциональн|non-functional|\bNFR\b|атрибуты качества'
+nfr_categories:  # ISO/IEC 25010 essentials; a category counts as covered if any pattern occurs in the NFR section
+  производительность: '\d+\s*(мс|ms|сек|секунд|с\b|минут|rps|tps)|время ответа|задержк|пропускн|нагрузк|в течение'
+  доступность: 'доступност|uptime|\bSLA\b|отказоустойчив|резервир|\bRTO\b|\bRPO\b|99[.,]\d'
+  безопасность: 'безопасн|шифр|аутентифик|авториз|\bИБ\b|защит|персональн'
+  журналирование и мониторинг: 'журнал|логир|аудит|мониторинг|оповещ|алерт|метрик'
+money_words: 'тенге|рубл\w*|доллар\w*|евро|сум\b|сом\b'
+currency_markers: 'валют|конверт|курс\b|курса|курсу|иностранн'
+
 templates:
   AMB-WORD:
     criterion: unambiguous
@@ -85,6 +94,16 @@ templates:
     severity: minor
     explanation: 'Параметр «{name}» описан с разными типами: {formats}. Клиент и сервер могут по-разному сериализовать значение.'
     question: 'Какой тип у параметра «{name}» в запросе и в ответе?'
+  NFR-COVERAGE:
+    criterion: set_complete
+    severity: major
+    explanation: 'Раздел нефункциональных требований не покрывает основные категории качества (ISO/IEC 25010). Не покрыты: {missing}. Без них нельзя спроектировать эксплуатацию и провести нагрузочное и приёмочное тестирование.'
+    question: 'Какие требования к категориям «{missing}» действуют для этой функции (измеримые значения)?'
+  FIN-CURRENCY:
+    criterion: set_complete
+    severity: major
+    explanation: 'Суммы в требованиях заданы в одной валюте, но не описано, как учитываются операции в другой валюте: конвертация, курс и дата пересчёта, валюта карты или счёта. Расчёт сумм и лимитов будет реализован по-разному.'
+    question: 'Как учитываются операции в валюте, отличной от валюты карты или счёта: по какому курсу и на какую дату пересчитываются?'
   API-MISSING-PROD:
     criterion: set_complete
     severity: major

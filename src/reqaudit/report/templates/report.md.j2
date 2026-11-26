@@ -93,7 +93,7 @@
 | ID | Требование | Критерий | Суть | Исправить |
 | :--- | :--- | :--- | :--- | :--- |
 {% for f in major_req -%}
-| {{ f.fid }} | {{ f.rids | join(", ") }} | {{ crit(f.criterion) }} | «{{ f.quote | cell }}»{% if f.extra_quotes %} (+ ещё мест: {{ f.extra_quotes | length }}){% endif %} — {{ f.explanation | cell }} | {{ (f.suggestion or "—") | cell }} |
+| {{ f.fid }} | {{ f.rids | join(", ") }} | {{ crit(f.criterion) }} | «{{ f.quote | cell }}»{% if f.extra_quotes %} (+ ещё мест: {{ f.extra_quotes | length }}){% endif %} — {{ f.explanation | cell }} | {{ (f.suggestion or "нужен ответ автора — см. вопрос в разделе 7") | cell }} |
 {% endfor %}{% else %}
 Существенных дефектов отдельных требований нет.
 {% endif %}
@@ -110,7 +110,7 @@
 | ID | Где | Критерий | Суть | Исправить |
 | :--- | :--- | :--- | :--- | :--- |
 {% for f in set_major -%}
-| {{ f.fid }} | {{ where(f.location) }} | {{ crit(f.criterion) }} | «{{ f.quote | cell }}»{% if f.related_quote %} ↔ «{{ f.related_quote | cell }}»{% endif %}{% if f.extra_quotes %} (+ ещё мест: {{ f.extra_quotes | length }}){% endif %} — {{ f.explanation | cell }} | {{ (f.suggestion or "—") | cell }} |
+| {{ f.fid }} | {{ where(f.location) }} | {{ crit(f.criterion) }} | «{{ f.quote | cell }}»{% if f.related_quote %} ↔ «{{ f.related_quote | cell }}»{% endif %}{% if f.extra_quotes %} (+ ещё мест: {{ f.extra_quotes | length }}){% endif %} — {{ f.explanation | cell }} | {{ (f.suggestion or "нужен ответ автора — см. вопрос в разделе 7") | cell }} |
 {% endfor %}{% endif %}{% if not set_crit and not set_major %}
 Критичных и существенных замечаний к набору нет.
 {% endif %}
@@ -139,12 +139,12 @@
 
 ### 4.4 Финтех-риски
 
-Отраслевой чек-лист финансовых продуктов: персональные данные и банковская тайна, деньги и округление, время и периоды, идемпотентность событий, безопасность доступа, аудит, откат, обязательства перед клиентом.
+Отраслевой чек-лист финансовых продуктов: персональные данные и банковская тайна, деньги и округление, время и периоды, идемпотентность событий, безопасность доступа, аудит, откат, обязательства перед клиентом. Финтех-находки приведены только здесь (критичные — также карточками выше).
 {% if fintech %}
 | ID | Важность | Где | Риск | Исправить |
 | :--- | :--- | :--- | :--- | :--- |
 {% for f in fintech -%}
-| {{ f.fid }} | {{ sev(f.severity) }} | {{ where(f.location) }} | «{{ f.quote | cell }}» — {{ f.explanation | cell }} | {{ (f.suggestion or "—") | cell }} |
+| {{ f.fid }} | {{ sev(f.severity) }} | {{ where(f.location) }} | «{{ f.quote | cell }}» — {{ f.explanation | cell }} | {{ (f.suggestion or "нужен ответ автора — см. вопрос в разделе 7") | cell }} |
 {% endfor %}{% else %}
 Финтех-рисков не найдено.
 {% endif %}

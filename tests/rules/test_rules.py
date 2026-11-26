@@ -79,3 +79,34 @@ def test_placeholder_rule_ignores_ordinary_verbs(tmp_path):
 def test_vague_word_next_to_number_is_not_flagged(tmp_path):
     _, fs = _run(tmp_path, "* Файл формируется за 5 секунд или быстрее после нажатия кнопки.")
     assert not any(f.rule_id == "AMB-WORD" for f in fs)
+
+
+def test_nfr_coverage_lists_missing_categories(tmp_path):
+    body = "## Нефункциональные требования\n\nСервис отвечает на запрос не дольше 2 секунд.\n"
+    _, fs = _run(tmp_path, body)
+    nfr = [f for f in fs if f.rule_id == "NFR-COVERAGE"]
+    assert len(nfr) == 1
+    for cat in ("доступность", "безопасность", "журналирование"):
+        assert cat in nfr[0].explanation
+    assert "производительность" not in nfr[0].explanation.split("Не покрыты:")[1]
+
+
+def test_nfr_coverage_silent_when_all_categories_present(tmp_path):
+    body = ("## Нефункциональные требования\n\n"
+            "Время ответа не более 2 секунд для 95 % запросов. Доступность сервиса 99,9 % в месяц. "
+            "Данные шифруются, доступ по ролям. Все операции журналируются, мониторинг с оповещениями.\n")
+    _, fs = _run(tmp_path, body)
+    assert not any(f.rule_id == "NFR-COVERAGE" for f in fs)
+
+
+def test_currency_rule(tmp_path):
+    _, fs = _run(tmp_path, "* Клиент задаёт лимит от 100 € до 5 000 € на свои покупки по карте.")
+    assert any(f.rule_id == "FIN-CURRENCY" for f in fs)
+    _, fs2 = _run(tmp_path, "* Клиент задаёт лимит от 100 € до 5 000 €; покупки в другой валюте пересчитываются по курсу банка.")
+    assert not any(f.rule_id == "FIN-CURRENCY" for f in fs2)
+
+
+def test_example_gets_nfr_and_currency_findings():
+    doc = load(EXAMPLE)
+    ids = {f.rule_id for f in run_all(doc, _reqs(doc))}
+    assert {"NFR-COVERAGE", "FIN-CURRENCY"} <= ids

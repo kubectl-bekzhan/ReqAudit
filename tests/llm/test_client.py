@@ -28,7 +28,7 @@ class FakeMessages:
 
 
 def _llm(profile="dev", **kw):
-    fake = FakeMessages(**{k: kw.pop(k) for k in list(kw) if k in ("stop_reason", "delay")})
+    fake = FakeMessages(**{k: kw.pop(k) for k in list(kw) if k in ("stop_reason", "delay")})  # rest goes to LLM
     client = SimpleNamespace(beta=SimpleNamespace(messages=fake))
     return LLM(profile, client=client, **kw), fake
 
@@ -134,3 +134,12 @@ async def test_missing_credentials_become_llm_failure():
 def test_haiku_long_context_price_tier():
     assert cost("claude-haiku-5-5", input_tokens=200_000, output_tokens=0) == pytest.approx(0.10)
     assert cost("claude-haiku-5-5", input_tokens=50_000, output_tokens=0) == pytest.approx(0.005)
+
+
+async def test_effort_override_applies_to_stages():
+    llm, fake = _llm(effort="high")
+    await llm.structured("inspector", system="s", document="d", task="t", schema=Echo)
+    assert fake.calls[0][2]["output_config"] == {"effort": "high"}
+    llm2, fake2 = _llm()
+    await llm2.structured("inspector", system="s", document="d", task="t", schema=Echo)
+    assert fake2.calls[0][2]["output_config"] == {"effort": "medium"}  # dev profile default

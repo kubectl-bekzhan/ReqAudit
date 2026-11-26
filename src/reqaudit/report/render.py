@@ -1,6 +1,7 @@
 """Render AuditResult to Markdown (primary), HTML, and JSON. DOCX/PDF are optional (see SUPPORTED)."""
 from __future__ import annotations
 
+import html as html_lib
 import re
 import sys
 from collections import Counter, OrderedDict
@@ -170,10 +171,53 @@ def render_markdown(r: AuditResult) -> str:
     return out
 
 
+EXPLORER_CSS = """#explorer{border:1px solid #d0d0d5;border-radius:8px;padding:.8rem 1rem;margin:1.2rem 0;background:#fafafc}
+#explorer .bar{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-bottom:.6rem}
+#explorer button{border:1px solid #c8c8d0;background:#fff;border-radius:14px;padding:.2rem .7rem;cursor:pointer}
+#explorer button.on{background:#3d3dbf;color:#fff;border-color:#3d3dbf}#explorer input{flex:1;min-width:12rem;padding:.25rem .5rem}
+#explorer details{border-top:1px solid #e6e6ec;padding:.35rem 0}#explorer summary{cursor:pointer}
+.sev{display:inline-block;border-radius:4px;padding:0 .35rem;font-size:.8rem;color:#fff;margin-right:.3rem}
+.sev.critical{background:#c62828}.sev.major{background:#ef6c00}.sev.minor{background:#757575}.tag{color:#3d3dbf;font-size:.8rem}"""
+EXPLORER_JS = """(function(){var box=document.getElementById('explorer');if(!box)return;var mode='all';
+function apply(){var q=document.getElementById('explorer-search').value.toLowerCase();var n=0;
+box.querySelectorAll('details').forEach(function(d){var ok=(mode==='all'||d.dataset.sev===mode||d.dataset.cat===mode)
+&&(!q||d.textContent.toLowerCase().indexOf(q)>=0);d.style.display=ok?'':'none';if(ok)n++;});
+document.getElementById('explorer-count').textContent=n;}
+box.querySelectorAll('button').forEach(function(b){b.onclick=function(){mode=b.dataset.filter;
+box.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b)});apply();};});
+document.getElementById('explorer-search').oninput=apply;apply();})();"""
+
+
+def _explorer(r: AuditResult) -> str:
+    e = html_lib.escape
+    items = []
+    for f in r.findings:
+        rel = (f"<p>Противоречит: «{e(' '.join(f.related_quote.split()))}» — {e(_where(f.related_location))}</p>"
+               if f.related_quote else "")
+        fix = f"<p><b>Исправить:</b> {e(f.suggestion)}</p>" if f.suggestion else ""
+        tag = ' <span class="tag">финтех</span>' if f.category == "fintech" else ""
+        items.append(
+            f'<details data-sev="{f.severity.value}" data-cat="{e(f.category or "")}">'
+            f'<summary><span class="sev {f.severity.value}">{e(labels.SEVERITY[f.severity])}</span>'
+            f'<b>{e(f.fid)}</b> · {e(labels.CRITERION[f.criterion])} · {e(_where(f.location))}{tag}</summary>'
+            f'<blockquote>{e(" ".join(f.quote.split()))}</blockquote>{rel}<p>{e(f.explanation)}</p>'
+            f'<p><b>Вопрос автору:</b> {e(f.question)}</p>{fix}</details>')
+    buttons = "".join(f'<button data-filter="{k}"{" class=on" if k == "all" else ""}>{v}</button>'
+                      for k, v in (("all", "Все"), ("critical", "Критичные"), ("major", "Существенные"),
+                                   ("minor", "Незначительные"), ("fintech", "Финтех")))
+    return (f'<section id="explorer"><h2>Обозреватель находок</h2><div class="bar">{buttons}'
+            f'<input id="explorer-search" placeholder="Поиск по тексту находок"> показано: <b id="explorer-count"></b>'
+            f'</div>{"".join(items) or "<p>Находок нет.</p>"}</section>')
+
+
 def render_html(r: AuditResult) -> str:
     body = md_lib.markdown(render_markdown(r), extensions=["tables", "fenced_code"])
+    if not r.diagnostic:
+        marker = "<h2>1. Паспорт прогона</h2>"
+        body = body.replace(marker, _explorer(r) + "\n" + marker, 1)
     return (f"<!DOCTYPE html>\n<html lang=\"ru\"><head><meta charset=\"utf-8\"><title>Отчёт ReqAudit: "
-            f"{r.meta.doc_name}</title><style>{CSS}</style></head><body>\n{body}\n</body></html>\n")
+            f"{html_lib.escape(r.meta.doc_name)}</title><style>{CSS}{EXPLORER_CSS}</style></head><body>\n{body}\n"
+            f"<script>{EXPLORER_JS}</script></body></html>\n")
 
 
 def write(r: AuditResult, output_path: Path, fmt: str = "md") -> list[Path]:

@@ -62,7 +62,7 @@ def _no_network(request, monkeypatch):
         raise AssertionError("real Anthropic client requested in a non-live test; inject a FakeLLM")
 
     monkeypatch.setattr("reqaudit.llm.client.LLM.client", property(_blocked))
-    monkeypatch.setattr("reqaudit.pipeline.LLM", lambda profile, **kw: FakeLLM())
+    monkeypatch.setattr("reqaudit.pipeline.LLM", lambda profile, **kw: FakeLLM())  # accepts max_cost, effort
 
 
 @pytest.fixture

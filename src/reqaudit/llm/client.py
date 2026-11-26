@@ -5,7 +5,7 @@ import asyncio
 import hashlib
 import json
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal, TypeVar
@@ -59,10 +59,12 @@ class LLMFailure(Exception):
 
 
 class LLM:
-    def __init__(self, profile: str, *, max_cost: float | None = None, concurrency: int = 6, client: Any = None):
+    def __init__(self, profile: str, *, max_cost: float | None = None, concurrency: int = 6, client: Any = None,
+                 effort: str | None = None):
         if profile not in PROFILES:
             raise ValueError(f"unknown profile {profile!r}; expected one of {sorted(PROFILES)}")
-        self.profile, self.max_cost = profile, max_cost
+        self.profile, self.max_cost, self.effort = profile, max_cost, effort
+        self.cfg = {s: (replace(c, effort=effort) if effort and s != "judge" else c) for s, c in PROFILES[profile].items()}
         self.usage: list[Usage] = []
         self.trace_path: Path | None = None
         self._client = client
@@ -70,7 +72,7 @@ class LLM:
 
     # ---- public API -------------------------------------------------------------------------------------------
     def models(self) -> dict[str, str]:
-        return {stage: cfg.model for stage, cfg in PROFILES[self.profile].items()}
+        return {stage: cfg.model for stage, cfg in self.cfg.items()}
 
     def spent(self) -> float:
         return sum(u.cost_usd for u in self.usage)
@@ -123,7 +125,7 @@ class LLM:
 
         if self.max_cost is not None and self.usage and self.spent() >= self.max_cost:
             raise BudgetExceeded(f"достигнут лимит ${self.max_cost:.2f} (потрачено ${self.spent():.2f})")
-        cfg = PROFILES[self.profile][stage]
+        cfg = self.cfg[stage]
         kwargs: dict[str, Any] = dict(
             model=cfg.model,
             max_tokens=cfg.max_tokens,

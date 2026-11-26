@@ -212,10 +212,18 @@ class RunMeta(BaseModel):
     agent_version: str
     profile: str
     runs: int
+    effort: str | None = None  # model effort override; None = profile defaults
     models: dict[str, str]
     ocr_used: bool = False
     usage: list[Usage] = Field(default_factory=list)
     partial_reason: str | None = None
+
+
+class Effort(StrEnum):
+    """Claude's own reasoning-effort setting (output_config.effort), applied to the LLM stages."""
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
 
 
 class ReadinessVerdict(StrEnum):

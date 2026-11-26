@@ -76,18 +76,21 @@ async def _one_run(doc: Document, reqs: list[Requirement], llm, partial: list[st
 
 
 async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost: float | None,
-              trace_path: Path | None = None, llm=None, answers_path: Path | None = None) -> AuditResult:
-    llm = llm or LLM(profile, max_cost=max_cost)
+              trace_path: Path | None = None, llm=None, answers_path: Path | None = None,
+              progress=None, effort: str | None = None) -> AuditResult:
+    say = progress or (lambda msg: None)
+    llm = llm or LLM(profile, max_cost=max_cost, effort=effort)
     llm.trace_path = trace_path
     input_path = Path(input_path)
     meta = RunMeta(doc_name=input_path.name, sha256=None, started_at=datetime.now(timezone.utc),
-                   agent_version=agent_version(), profile=profile, runs=runs, models=llm.models())
+                   agent_version=agent_version(), profile=profile, runs=runs, models=llm.models(), effort=effort)
 
     def finish(**kw) -> AuditResult:
         meta.finished_at, meta.usage, meta.models = datetime.now(timezone.utc), list(llm.usage), llm.models()
         return AuditResult(meta=meta, **kw)
 
     partial: list[str] = []
+    say("Загрузка документа")
     try:
         doc = await _load(input_path, llm, ocr)
     except IngestError as e:
@@ -98,17 +101,21 @@ async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost:
                                             hint="Повторите позже или передайте документ с текстовым слоем."))
     meta.sha256, meta.ocr_used = doc.source_sha256, doc.ocr_used
 
+    say("Нарезка требований")
     try:
         reqs = await segment(doc, llm)
     except SOFT_ERRORS as e:
         partial.append(_reason("нарезка", e))
         reqs = _fallback_requirements(doc)
+    say(f"Правила: выделено требований {len(reqs)}")
     rule_findings = rules.run_all(doc, reqs)
     author_answers = answers_io.parse_answers(answers_path) if answers_path else []
     notes = answers_io.render_notes(author_answers)
 
+    say(f"Проверка требований и набора: прогон 1 из {runs}")
     results = [await _one_run(doc, reqs, llm, partial, notes)]  # first run alone: it writes the prompt caches
     if runs > 1:
+        say(f"Проверка требований и набора: прогоны 2–{runs} из {runs}")
         results += await asyncio.gather(*(_one_run(doc, reqs, llm, partial, notes) for _ in range(runs - 1)))
 
     verdicts = next((v for v, *_ in results if v), [])
@@ -124,11 +131,14 @@ async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost:
 
     llm_kept, unstable = consensus.annotate([kept for _, _, kept, _ in results])
     merged = dedup.merge(rule_findings + llm_kept)
+    say(f"Критик: проверка {len(merged)} находок")
     try:
         findings, critic_dropped = await critic.review(doc, merged, llm, notes=notes)
     except SOFT_ERRORS as e:
         partial.append(_reason("критик", e))
         findings, critic_dropped = merged, []
+    if author_answers:
+        say(f"Учёт ответов автора: {len(author_answers)}")
     try:
         outcomes = await answers_llm.assess(doc, author_answers, llm)
     except BudgetExceeded as e:
@@ -136,6 +146,7 @@ async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost:
         outcomes = []
     meta.partial_reason = "; ".join(dict.fromkeys(partial)) or None
     readiness, top = verdict.decide(findings, partial=bool(partial))
+    say("Готово")
     return finish(requirements=reqs, verdicts=verdicts, findings=findings,
                   dropped=ground_dropped + unstable + critic_dropped, checklist=set_result.checklist,
                   traceability=set_result.traceability, proposed_ac=set_result.proposed_ac, answers=outcomes,

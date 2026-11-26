@@ -246,6 +246,7 @@
 | SHA-256 документа | `{{ r.meta.sha256 or "—" }}` |
 | Профиль и модели по этапам | {{ r.meta.profile }}: {{ models }} |
 | Прогонов LLM-этапов | {{ r.meta.runs }} |
+| Effort модели | {{ r.meta.effort or "по профилю" }} |
 | Распознавание скана (OCR) | {{ "да" if r.meta.ocr_used else "нет" }} |
 | Длительность | {{ duration }} |
 | Токены (вход / выход / из кэша) | {{ tokens }} |

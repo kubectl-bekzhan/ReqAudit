@@ -131,3 +131,16 @@ async def test_answers_reach_llm_stages_and_are_assessed(fake_llm_factory, tmp_p
     assert insp and all("Уточнения автора" in c["document"] for c in insp)
     assert len(r.answers) == 1 and r.answers[0].status == "closed" and r.answers[0].location is not None
     assert r.answers[0].revised_requirement.startswith("Не более одного")
+
+
+async def test_progress_callback_reports_stages(fake_llm_factory):
+    seen = []
+    await _run(fake_llm_factory(FULL), progress=seen.append)
+    joined = " | ".join(seen)
+    for stage in ("Загрузка", "Нарезка", "Правила", "Проверка требований", "Критик", "Готово"):
+        assert stage in joined, (stage, seen)
+
+
+async def test_effort_is_recorded_in_meta(fake_llm_factory):
+    r = await _run(fake_llm_factory(FULL), effort="low")
+    assert r.meta.effort == "low"

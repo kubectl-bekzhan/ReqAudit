@@ -200,3 +200,29 @@ def test_fintech_subsection():
     sec = md[md.index("### 4.4 Финтех-риски"):md.index("## 5. Чек-лист ревью")]
     assert "F-010" in sec
     assert "Финтех-рисков не найдено" in render_markdown(_result())
+
+
+def test_html_has_findings_explorer(tmp_path):
+    from reqaudit.report.render import render_html
+    html = render_html(_result())
+    assert 'id="explorer"' in html and 'data-filter="critical"' in html and 'id="explorer-search"' in html
+    for f in _result().findings:
+        assert f'data-sev="{f.severity.value}"' in html and f.fid in html
+    assert html.index('id="explorer"') < html.index("Паспорт прогона")
+    assert "<script>" in html
+
+
+def test_html_escapes_document_quotes():
+    from reqaudit.report.render import render_html
+    f = _result().findings[0].model_copy(update={"quote": "<script>alert(1)</script> текст"})
+    html = render_html(_result(findings=[f]))
+    explorer = html[html.index('id="explorer"'):html.index("Паспорт прогона")]
+    assert "<script>alert(1)" not in explorer
+
+
+def test_tech_appendix_shows_runs_and_effort():
+    md = render_markdown(_result(meta=_result().meta.model_copy(update={"effort": "high"})))
+    tech = md[md.index("## Приложение Г. Технические данные прогона"):]
+    assert "| Прогонов LLM-этапов | 3 |" in tech and "| Effort модели | high |" in tech
+    md2 = render_markdown(_result())
+    assert "| Effort модели | по профилю |" in md2

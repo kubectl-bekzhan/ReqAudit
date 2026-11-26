@@ -22,10 +22,13 @@ brew install uv            # или: curl -LsSf https://astral.sh/uv/install.sh 
                                        # ключ: https://console.anthropic.com → Settings → API Keys
 
 # 3. прогон одной командой: путь к требованиям → путь к отчёту (зависимости установятся автоматически)
-uv run reqaudit examples/requirements.md reports/my-report.md
+uv run reqaudit examples/requirements.md reports/requirements-report.md --profile final --runs 3 --max-cost 9
+
+# или можно через веб-интерфейс
+uv run --group ui streamlit run app/streamlit_app.py
 ```
 
-Без uv: `pip install -r requirements.txt`, затем `reqaudit examples/requirements.md reports/my-report.md`.
+Без uv: `pip install -r requirements.txt`, затем `reqaudit examples/requirements.md reports/requirements-report.md --profile final --runs 3 --max-cost 9`.
 
 Итоговый отчёт в репозитории получен командой
 `uv run reqaudit examples/requirements.md reports/requirements-report.md --profile final --runs 3 --max-cost 9`
@@ -185,4 +188,4 @@ docs/        журнал метрик
 - Нужен платный ключ Anthropic API; без него — только детерминированные проверки (отчёт помечается как неполный).
 - На очень больших документах (сотни требований) проход трассируемости может не уложиться в лимит ответа — отчёт будет помечен как неполный, остальные проверки выполнятся.
 - `--fix` — черновик для аналитика, а не готовая редакция: согласованные изменения в нескольких разделах вносятся вручную, затем — повторная проверка.
-- Форматы отчёта — md, html, json (+ csv для Jira); `.docx`/`.pdf` как форматы отчёта не поддерживаются.
+- Форматы отчёта — md, html, json (+ csv для Jira).

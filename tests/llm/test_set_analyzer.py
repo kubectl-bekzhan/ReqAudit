@@ -85,3 +85,10 @@ def test_fintech_and_calibration_prompts():
         assert topic in fin, topic
     crit = prompts.load("criteria_ru")
     assert "Не завышай важность" in crit and "Примеры калибровки" in crit
+
+
+def test_prompts_do_not_decide_for_the_author():
+    from reqaudit.llm import prompts
+    for name in ("inspector", "set_consistency", "set_completeness", "group"):
+        assert "Вариант A" in prompts.load(name), name
+    assert "проектное решение" in prompts.load("criteria_ru")

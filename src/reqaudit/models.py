@@ -138,6 +138,8 @@ class Finding(BaseModel):
     category: str | None = None  # e.g. "fintech" for findings of the fintech-risk pass
     related_quote: str | None = None  # the other side of a contradiction
     related_location: Location | None = None
+    extra_quotes: list[str] = Field(default_factory=list)  # other places of the same problem (after grouping)
+    extra_locations: list[Location] = Field(default_factory=list)
     confidence: float = 1.0
     dropped_reason: str | None = None
 

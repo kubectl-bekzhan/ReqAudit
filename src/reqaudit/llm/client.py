@@ -17,7 +17,7 @@ from reqaudit.models import Usage
 
 T = TypeVar("T", bound=BaseModel)
 
-STAGES = ("classify", "inspector", "set", "critic", "ocr", "judge", "answers")
+STAGES = ("classify", "inspector", "set", "critic", "ocr", "judge", "answers", "group")
 HAIKU, OPUS = "claude-haiku-5-5", "claude-opus-5-5"
 
 
@@ -30,7 +30,7 @@ class StageCfg:
 
 # Non-streaming requests stay below the SDK's ~21k max_tokens limit for synchronous calls.
 BIG = 21000
-_BIG_STAGES = {"inspector", "set", "critic", "ocr"}
+_BIG_STAGES = {"inspector", "set", "critic", "ocr", "group"}
 PROFILES: dict[str, dict[str, StageCfg]] = {
     "dev": {s: StageCfg(HAIKU, "medium", BIG if s in _BIG_STAGES else 16000) for s in STAGES},
     "final": {
@@ -41,6 +41,7 @@ PROFILES: dict[str, dict[str, StageCfg]] = {
         "critic": StageCfg(OPUS, "high", BIG),
         "judge": StageCfg(HAIKU, "low"),
         "answers": StageCfg(OPUS, "high"),
+        "group": StageCfg(OPUS, "high", BIG),
     },
 }
 

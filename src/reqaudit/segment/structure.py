@@ -32,6 +32,9 @@ def candidates(doc: Document) -> list[Candidate]:
             continue
         if b.kind == BlockKind.PARAGRAPH and len(b.text.split()) < MIN_PARAGRAPH_WORDS:
             continue
-        out.append(Candidate(block_ids=[b.id], text=b.text, doc_id=find_doc_id(b.text),
+        doc_id = find_doc_id(b.text)
+        if doc_id and doc_id.isdigit() and b.location.section_path:  # "1." repeats in every list: add context
+            doc_id = f"{b.location.section_path[-1]}, п. {doc_id}"
+        out.append(Candidate(block_ids=[b.id], text=b.text, doc_id=doc_id,
                              section_path=b.location.section_path, location=b.location))
     return out

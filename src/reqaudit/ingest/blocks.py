@@ -15,7 +15,7 @@ _BULLET_GLYPHS = re.compile(r"^[•◦▪▫●○■□‣⁃]\s*")
 
 def clean_inline(s: str) -> str:
     """Strip emphasis markers and collapse whitespace (for headings and section names)."""
-    s = re.sub(r"(\*\*|__|\*|_|`)", "", s)
+    s = re.sub(r"(\*\*|__|`)", "", s)  # single "_" is kept: identifiers like card_id
     return re.sub(r"\s+", " ", s).strip()
 
 

@@ -4,6 +4,8 @@
 > {{ f.quote | oneline }}
 {% if f.related_quote %}
 Противоречит: «{{ f.related_quote | oneline }}» — {{ where(f.related_location) }}
+{% endif %}{% if f.extra_quotes %}
+Также в документе:{% for q in f.extra_quotes %} «{{ q | oneline }}» ({{ where(f.extra_locations[loop.index0]) }}){% if not loop.last %};{% endif %}{% endfor %}
 {% endif %}
 {{ f.explanation }}
 
@@ -25,7 +27,7 @@
 {% if top3 %}
 Главное:
 {% for f in top3 -%}
-- **{{ f.fid }}** ({{ where(f.location) }}): {{ f.explanation | oneline | truncate(170) }}
+- **{{ f.fid }}** ({{ where(f.location) }}): {{ f.explanation | oneline }}
 {% endfor %}{% endif %}
 {% if r.answers %}Учтено ответов автора: {{ r.answers | length }}; дефектов закрыто ответами: {{ answers_closed }}, частично: {{ answers_partial }} (раздел 9).
 {% endif %}Что исправить в первую очередь — раздел 8; вопросы автору — раздел 7.
@@ -91,7 +93,7 @@
 | ID | Требование | Критерий | Суть | Исправить |
 | :--- | :--- | :--- | :--- | :--- |
 {% for f in major_req -%}
-| {{ f.fid }} | {{ f.rids | join(", ") }} | {{ crit(f.criterion) }} | «{{ f.quote | cell }}» — {{ f.explanation | cell }} | {{ (f.suggestion or "—") | cell }} |
+| {{ f.fid }} | {{ f.rids | join(", ") }} | {{ crit(f.criterion) }} | «{{ f.quote | cell }}»{% if f.extra_quotes %} (+ ещё мест: {{ f.extra_quotes | length }}){% endif %} — {{ f.explanation | cell }} | {{ (f.suggestion or "—") | cell }} |
 {% endfor %}{% else %}
 Существенных дефектов отдельных требований нет.
 {% endif %}
@@ -108,7 +110,7 @@
 | ID | Где | Критерий | Суть | Исправить |
 | :--- | :--- | :--- | :--- | :--- |
 {% for f in set_major -%}
-| {{ f.fid }} | {{ where(f.location) }} | {{ crit(f.criterion) }} | «{{ f.quote | cell }}»{% if f.related_quote %} ↔ «{{ f.related_quote | cell }}»{% endif %} — {{ f.explanation | cell }} | {{ (f.suggestion or "—") | cell }} |
+| {{ f.fid }} | {{ where(f.location) }} | {{ crit(f.criterion) }} | «{{ f.quote | cell }}»{% if f.related_quote %} ↔ «{{ f.related_quote | cell }}»{% endif %}{% if f.extra_quotes %} (+ ещё мест: {{ f.extra_quotes | length }}){% endif %} — {{ f.explanation | cell }} | {{ (f.suggestion or "—") | cell }} |
 {% endfor %}{% endif %}{% if not set_crit and not set_major %}
 Критичных и существенных замечаний к набору нет.
 {% endif %}
@@ -118,7 +120,7 @@
 | Требование | Цель | Критерии приёмки |
 | :--- | :--- | :--- |
 {% for t in r.traceability -%}
-| {{ t.rid }} | {{ (t.goal or "—") | cell | truncate(90) }} | {{ t.acceptance_rids | join(", ") or "**нет**" }} |
+| {{ t.rid }} | {{ (t.goal or "—") | cell }} | {{ t.acceptance_rids | join(", ") or "**нет**" }} |
 {% endfor %}{% if uncovered %}
 Без критериев приёмки: **{{ uncovered | join(", ") }}**.
 {% endif %}{% else %}
@@ -152,7 +154,7 @@
 | Проверка | Ответ | Обоснование |
 | :--- | :-: | :--- |
 {% for c in r.checklist -%}
-| {{ c.question | cell }} | **{{ c.answer }}** | {{ c.justification | cell | truncate(200) }} |
+| {{ c.question | cell }} | **{{ c.answer }}** | {{ c.justification | cell }} |
 {% endfor %}{% else %}
 Чек-лист не заполнен.
 {% endif %}
@@ -170,7 +172,7 @@
 **Критичные дефекты** (непроверяемые, противоречивые, неполные формулировки):
 {% if criticals %}
 {% for f in criticals -%}
-- **{{ f.fid }}** — {{ crit(f.criterion) }}, {{ where(f.location) }}: {{ f.explanation | oneline | truncate(200) }}
+- **{{ f.fid }}** — {{ crit(f.criterion) }}, {{ where(f.location) }}: {{ f.explanation | oneline }}
 {% endfor %}{% else %}
 Критичных дефектов нет.
 {% endif %}

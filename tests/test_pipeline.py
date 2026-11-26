@@ -144,3 +144,22 @@ async def test_progress_callback_reports_stages(fake_llm_factory):
 async def test_effort_is_recorded_in_meta(fake_llm_factory):
     r = await _run(fake_llm_factory(FULL), effort="low")
     assert r.meta.effort == "low"
+
+
+async def test_grouping_runs_and_fids_are_dense(fake_llm_factory):
+    from reqaudit.llm.schemas import GroupOut
+    resp = dict(FULL)
+    resp["GroupOut"] = GroupOut(groups=[])
+    llm = fake_llm_factory(resp)
+    r = await _run(llm)
+    assert any(c["stage"] == "group" for c in llm.calls)
+    assert [f.fid for f in r.findings] == [f"F-{i:03d}" for i in range(1, len(r.findings) + 1)]
+    assert all(f.fid == "" for f in r.dropped)
+
+
+async def test_scan_without_key_says_key_is_needed(fake_llm_factory, monkeypatch):
+    async def no_key(llm, data):
+        raise LLMFailure("ocr", "не найден ключ API (ANTHROPIC_API_KEY): модель недоступна")
+    monkeypatch.setattr("reqaudit.pipeline.ocr_pdf", no_key)
+    r = await _run(fake_llm_factory(FULL), path=SCAN)
+    assert r.diagnostic and "ключ" in r.diagnostic.hint and "Повторите позже" not in r.diagnostic.hint

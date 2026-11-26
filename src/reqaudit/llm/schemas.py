@@ -95,3 +95,14 @@ class AnswerAssessOut(BaseModel):
 
 class AnswersOut(BaseModel):
     items: list[AnswerAssessOut]
+
+
+class ProblemGroup(BaseModel):
+    fids: list[str]
+    explanation: str
+    question: str
+    suggestion: str | None
+
+
+class GroupOut(BaseModel):
+    groups: list[ProblemGroup]

@@ -226,3 +226,32 @@ def test_tech_appendix_shows_runs_and_effort():
     assert "| Прогонов LLM-этапов | 3 |" in tech and "| Effort модели | high |" in tech
     md2 = render_markdown(_result())
     assert "| Effort модели | по профилю |" in md2
+
+
+def test_top_prefers_contradictions_and_brief_is_not_truncated():
+    base = _result()
+    long_expl = "Очень длинное объяснение " * 20
+    contra = base.findings[1].model_copy(update={"fid": "F-005", "severity": Severity.CRITICAL,
+                                                 "related_quote": "x", "related_location": base.findings[1].location,
+                                                 "explanation": long_expl.strip()})
+    v, top = decide([base.findings[0], contra])
+    assert top[0].startswith("F-005")  # contradiction first among criticals
+    md = render_markdown(_result(findings=[base.findings[0], contra]))
+    brief = md[md.index("## Кратко"):md.index("## 1. Паспорт прогона")]
+    assert long_expl.strip() in brief and "..." not in brief
+
+
+def test_extra_places_rendered():
+    f = _result().findings[0].model_copy(update={"extra_quotes": ["Ещё одна цитата"], "extra_locations": [_loc(5, 9)]})
+    md = render_markdown(_result(findings=[f] + _result().findings[1:]))
+    assert "Также в документе:" in md and "Ещё одна цитата" in md
+
+
+def test_equal_contradictions_follow_document_order():
+    base = _result().findings[1]
+    early = base.model_copy(update={"fid": "F-001", "severity": Severity.CRITICAL, "related_location": base.location,
+                                    "location": _loc(10, 20, line=40)})
+    late = base.model_copy(update={"fid": "F-002", "severity": Severity.CRITICAL, "related_location": base.location,
+                                   "extra_locations": [_loc(1, 2)] * 4, "location": _loc(900, 950, line=120)})
+    from reqaudit.report.verdict import rank
+    assert [f.fid for f in rank([late, early])] == ["F-001", "F-002"]

@@ -13,7 +13,7 @@ from reqaudit import ingest, rules
 from reqaudit.ingest.ocr import ocr_pdf
 from reqaudit.ingest.text import build_document
 from reqaudit.llm import answers as answers_llm
-from reqaudit.llm import critic, inspector, set_analyzer
+from reqaudit.llm import critic, grouping, inspector, set_analyzer
 from reqaudit.llm.client import LLM, BudgetExceeded, LLMFailure
 from reqaudit.models import (AuditResult, CriterionVerdict, Diagnostic, DiagnosticCode, Document, Finding,
                              IngestError, ReqType, Requirement, RunMeta)
@@ -96,9 +96,12 @@ async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost:
     except IngestError as e:
         return finish(diagnostic=e.diagnostic)
     except SOFT_ERRORS as e:
-        return finish(diagnostic=Diagnostic(code=DiagnosticCode.NO_TEXT,
-                                            message=f"Распознавание скана не удалось ({e}).",
-                                            hint="Повторите позже или передайте документ с текстовым слоем."))
+        no_key = isinstance(e, LLMFailure) and "ключ" in e.reason
+        return finish(diagnostic=Diagnostic(
+            code=DiagnosticCode.NO_TEXT, message=f"Распознавание скана не удалось ({_reason('распознавание', e)}).",
+            hint=("Для распознавания скана нужен ключ ANTHROPIC_API_KEY в .env (см. .env.example), либо передайте "
+                  "документ с текстовым слоем.") if no_key else
+                 ("Проверьте доступ к API и лимит стоимости и повторите, либо передайте документ с текстовым слоем.")))
     meta.sha256, meta.ocr_used = doc.source_sha256, doc.ocr_used
 
     say("Нарезка требований")
@@ -137,6 +140,12 @@ async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost:
     except SOFT_ERRORS as e:
         partial.append(_reason("критик", e))
         findings, critic_dropped = merged, []
+    say(f"Группировка: {len(findings)} находок → проблемы")
+    try:
+        findings = await grouping.group(doc, findings, llm, notes=notes)
+    except BudgetExceeded as e:
+        partial.append(_reason("группировка", e))
+    findings = dedup.renumber(findings)
     if author_answers:
         say(f"Учёт ответов автора: {len(author_answers)}")
     try:
@@ -148,6 +157,7 @@ async def run(input_path: Path, *, profile: str, runs: int, ocr: bool, max_cost:
     readiness, top = verdict.decide(findings, partial=bool(partial))
     say("Готово")
     return finish(requirements=reqs, verdicts=verdicts, findings=findings,
-                  dropped=ground_dropped + unstable + critic_dropped, checklist=set_result.checklist,
+                  dropped=[f.model_copy(update={"fid": ""}) for f in ground_dropped + unstable + critic_dropped],
+                  checklist=set_result.checklist,
                   traceability=set_result.traceability, proposed_ac=set_result.proposed_ac, answers=outcomes,
                   readiness=readiness, top_fixes=top)

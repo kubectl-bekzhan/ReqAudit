@@ -66,3 +66,18 @@ def test_ordered_list_keeps_its_number():
     from reqaudit.segment.ids import find_doc_id
     blocks = parse_markdown("# T\n\n1. Проверить пользовательскую сессию.\n2. Проверить карту.\n")
     assert blocks[1].text.startswith("1. ") and find_doc_id(blocks[1].text) == "1"
+
+
+def test_underscores_kept_in_table_cells():
+    blocks = parse_markdown("# T\n\n| Field | DB field |\n| --- | --- |\n| `cardId` | `card_id` |\n")
+    assert "card_id" in blocks[-1].text
+
+
+def test_numeric_ids_get_section_context():
+    from reqaudit.ingest.text import build_document
+    from reqaudit.segment.structure import candidates
+    text = ("# Документ\n\n## Логика работы метода\n\n1. Проверить пользовательскую сессию клиента банка.\n\n"
+            "## Особые правила\n\n1. Целое число тенге, обе границы включены в диапазон.\n" + "\nКонтекст документа. " * 20)
+    doc = build_document(Path("x.md"), text.encode(), text, "md")
+    ids = [c.doc_id for c in candidates(doc) if c.doc_id]
+    assert ids == ["Логика работы метода, п. 1", "Особые правила, п. 1"]

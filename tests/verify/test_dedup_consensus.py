@@ -66,3 +66,16 @@ def test_unstable_critical_is_downgraded():
     assert kept[0].severity == Severity.MAJOR
     kept2, _ = annotate([[crit], [crit], []])
     assert kept2[0].severity == Severity.CRITICAL
+
+
+def test_two_sides_of_one_contradiction_merge():
+    a = _f(0, 30, Criterion.SET_CONSISTENT).model_copy(update={"related_quote": "b", "related_location": _loc(100, 130)})
+    b = _f(100, 130, Criterion.CORRECT, src=Source.INSPECTOR)  # the other side, found by another stage
+    out = merge([a, b])
+    assert len(out) == 1 and out[0].related_location is not None
+
+
+def test_fids_are_dense_after_renumbering():
+    from reqaudit.verify.dedup import renumber
+    out = renumber([_f(0, 10).model_copy(update={"fid": "F-007"}), _f(50, 60).model_copy(update={"fid": "F-019"})])
+    assert [f.fid for f in out] == ["F-001", "F-002"]

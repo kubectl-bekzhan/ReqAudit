@@ -111,7 +111,8 @@ def _context(r: AuditResult) -> dict:
         "ready": "Существенных дефектов не найдено; документ можно передавать в разработку.",
     }
     by_crit = Counter(labels.CRITERION[f.criterion] for f in r.findings)
-    ranked = sorted(important, key=lambda f: (f.severity != Severity.CRITICAL, -len(f.rids)))
+    from reqaudit.report.verdict import rank
+    ranked = rank(important)
     model_names = sorted(set(r.meta.models.values()))
     main_model = next((m for m in model_names if "opus" in m), model_names[0] if model_names else "—")
     return dict(

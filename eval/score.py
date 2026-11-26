@@ -70,7 +70,8 @@ def match(findings: list[Finding], gold: list[GoldItem], doc: Document) -> Match
         def hit(loc):
             return loc is not None and any(overlap(loc, s) or (s.char_start <= loc.char_start and loc.char_end <= s.char_end)
                                            for s in spans)
-        hits = [i for i, f in enumerate(findings) if hit(f.location) or hit(f.related_location)]
+        hits = [i for i, f in enumerate(findings)
+                if hit(f.location) or hit(f.related_location) or any(hit(x) for x in f.extra_locations)]
         if hits:
             matched.append(g.id)
             used.update(hits)

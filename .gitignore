@@ -59,3 +59,7 @@ reports/*.trace.jsonl
 eval/mutants/
 reports/eval/
 reports/dev-run.*
+
+# local working notes (kept on disk, not in the repo)
+docs/implementation-plan.md
+reports/demo/*.trace.jsonl
